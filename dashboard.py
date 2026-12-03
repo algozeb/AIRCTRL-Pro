@@ -1,5 +1,6 @@
 
 import sys
+from datetime import datetime
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -11,7 +12,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QFrame,
     QGridLayout,
-    QSizePolicy
+    QSizePolicy,
+    QPlainTextEdit
 )
 
 from PySide6.QtCore import Qt
@@ -29,6 +31,9 @@ class AIRCTRLDashboard(QMainWindow):
         self.resize(1200, 800)
 
         self.camera_worker = None
+        self.last_logged_gesture = ""
+        self.last_logged_tracking_status = ""
+        self.activity_log = None
 
         self.setStyleSheet("""
             QMainWindow {
@@ -141,11 +146,37 @@ class AIRCTRLDashboard(QMainWindow):
                 font-size: 19px;
                 font-weight: bold;
             }
+
+            QFrame#ActivityPanel {
+                background-color: #111c30;
+                border: 1px solid #26364f;
+                border-radius: 12px;
+            }
+
+            QLabel#ActivityTitle {
+                color: #22d3ee;
+                font-size: 13px;
+                font-weight: bold;
+            }
+
+            QPlainTextEdit#ActivityLog {
+                background-color: #080d18;
+                color: #94a3b8;
+                border: 1px solid #26364f;
+                border-radius: 7px;
+                padding: 8px;
+                font-family: Consolas;
+                font-size: 11px;
+            }
         """)
 
         self.build_ui()
 
+        self.log_activity("AIRCTRL PRO dashboard initialized")
+
+    # -------------------------------------------------
     # BUILD USER INTERFACE
+    # -------------------------------------------------
 
     def build_ui(self):
 
@@ -251,7 +282,7 @@ class AIRCTRLDashboard(QMainWindow):
 
         preview = QFrame()
         preview.setObjectName("Preview")
-        preview.setMinimumHeight(280)
+        preview.setMinimumHeight(250)
 
         preview_layout = QVBoxLayout(preview)
 
@@ -293,6 +324,31 @@ class AIRCTRLDashboard(QMainWindow):
         gesture_layout.addWidget(self.gesture_value)
 
         content_layout.addWidget(gesture_panel)
+
+        # ACTIVITY LOG PANEL
+
+        activity_panel = QFrame()
+        activity_panel.setObjectName("ActivityPanel")
+        activity_panel.setMinimumHeight(125)
+        activity_panel.setMaximumHeight(150)
+
+        activity_layout = QVBoxLayout(activity_panel)
+
+        activity_title = QLabel("SYSTEM ACTIVITY LOG")
+        activity_title.setObjectName("ActivityTitle")
+
+        self.activity_log = QPlainTextEdit()
+        self.activity_log.setObjectName("ActivityLog")
+        self.activity_log.setReadOnly(True)
+        self.activity_log.setPlaceholderText(
+            "System events will appear here..."
+        )
+        self.activity_log.setMaximumBlockCount(200)
+
+        activity_layout.addWidget(activity_title)
+        activity_layout.addWidget(self.activity_log)
+
+        content_layout.addWidget(activity_panel)
 
         # CONTROL BUTTONS
 
@@ -383,7 +439,27 @@ class AIRCTRLDashboard(QMainWindow):
         main_layout.addWidget(sidebar)
         main_layout.addWidget(content)
 
+    # -------------------------------------------------
+    # ACTIVITY LOG HELPER
+    # -------------------------------------------------
+
+    def log_activity(self, message):
+
+        if self.activity_log is None:
+            return
+
+        timestamp = datetime.now().strftime("%H:%M:%S")
+
+        self.activity_log.appendPlainText(
+            f"[{timestamp}] {message}"
+        )
+
+        scrollbar = self.activity_log.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+
+    # -------------------------------------------------
     # STATUS CARD HELPER
+    # -------------------------------------------------
 
     def set_card_status(self, label, text, status="normal"):
 
@@ -394,7 +470,9 @@ class AIRCTRLDashboard(QMainWindow):
         label.style().polish(label)
         label.update()
 
+    # -------------------------------------------------
     # ACTIVE MODE HIGHLIGHTING
+    # -------------------------------------------------
 
     def highlight_mode(self, active_button):
 
@@ -424,7 +502,9 @@ class AIRCTRLDashboard(QMainWindow):
 
                 button.setStyleSheet("")
 
+    # -------------------------------------------------
     # RESET MODE BUTTONS
+    # -------------------------------------------------
 
     def reset_mode_buttons(self):
 
@@ -435,7 +515,9 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.highlight_mode(None)
 
+    # -------------------------------------------------
     # START SYSTEM
+    # -------------------------------------------------
 
     def start_system(self):
 
@@ -465,6 +547,10 @@ class AIRCTRLDashboard(QMainWindow):
                 self.system_value,
                 "ERROR",
                 "error"
+            )
+
+            self.log_activity(
+                f"Controller initialization failed: {error}"
             )
 
             return
@@ -519,7 +605,12 @@ class AIRCTRLDashboard(QMainWindow):
             "SYSTEM STARTED — INITIALIZING CAMERA"
         )
 
+        self.log_activity("System started")
+        self.log_activity("Camera initialization requested")
+
+    # -------------------------------------------------
     # CAMERA FRAME
+    # -------------------------------------------------
 
     def update_camera_frame(self, image):
 
@@ -533,13 +624,19 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.camera_label.setPixmap(scaled_pixmap)
 
-        self.set_card_status(
-            self.camera_value,
-            "ONLINE",
-            "online"
-        )
+        if self.camera_value.text() != "ONLINE":
 
+            self.set_card_status(
+                self.camera_value,
+                "ONLINE",
+                "online"
+            )
+
+            self.log_activity("Camera is online")
+
+    # -------------------------------------------------
     # TRACKING STATUS
+    # -------------------------------------------------
 
     def update_tracking_status(self, status):
 
@@ -605,13 +702,34 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.tracking_value.setToolTip(status)
 
+        # Avoid logging the same tracking status repeatedly.
+
+        if status != self.last_logged_tracking_status:
+
+            self.log_activity(status)
+            self.last_logged_tracking_status = status
+
+    # -------------------------------------------------
     # LIVE GESTURE UPDATE
+    # -------------------------------------------------
 
     def update_gesture_status(self, gesture):
 
         self.gesture_value.setText(gesture)
 
+        # Avoid repeated identical gesture entries.
+
+        if gesture != self.last_logged_gesture:
+
+            self.log_activity(
+                f"Gesture detected: {gesture}"
+            )
+
+            self.last_logged_gesture = gesture
+
+    # -------------------------------------------------
     # CAMERA ERROR
+    # -------------------------------------------------
 
     def handle_camera_error(self, message):
 
@@ -646,7 +764,11 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.mode_value.setText("NONE")
 
+        self.log_activity(f"CAMERA ERROR: {message}")
+
+    # -------------------------------------------------
     # VIRTUAL MOUSE
+    # -------------------------------------------------
 
     def toggle_virtual_mouse(self):
 
@@ -660,10 +782,21 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.camera_worker.set_mouse_enabled(True)
 
-            self.mouse_button.setText("DISABLE VIRTUAL MOUSE")
-            self.volume_button.setText("ENABLE VOLUME CONTROL")
-            self.brightness_button.setText("ENABLE BRIGHTNESS")
-            self.media_button.setText("ENABLE MEDIA CONTROL")
+            self.mouse_button.setText(
+                "DISABLE VIRTUAL MOUSE"
+            )
+
+            self.volume_button.setText(
+                "ENABLE VOLUME CONTROL"
+            )
+
+            self.brightness_button.setText(
+                "ENABLE BRIGHTNESS"
+            )
+
+            self.media_button.setText(
+                "ENABLE MEDIA CONTROL"
+            )
 
             self.mode_value.setText("VIRTUAL MOUSE")
 
@@ -673,11 +806,15 @@ class AIRCTRLDashboard(QMainWindow):
                 "VIRTUAL MOUSE ENABLED — MOVE YOUR INDEX FINGER"
             )
 
+            self.log_activity("Virtual mouse enabled")
+
         else:
 
             self.camera_worker.set_mouse_enabled(False)
 
-            self.mouse_button.setText("ENABLE VIRTUAL MOUSE")
+            self.mouse_button.setText(
+                "ENABLE VIRTUAL MOUSE"
+            )
 
             self.mode_value.setText("TRACKING")
 
@@ -687,7 +824,11 @@ class AIRCTRLDashboard(QMainWindow):
                 "VIRTUAL MOUSE DISABLED"
             )
 
+            self.log_activity("Virtual mouse disabled")
+
+    # -------------------------------------------------
     # VOLUME CONTROL
+    # -------------------------------------------------
 
     def toggle_volume_control(self):
 
@@ -701,10 +842,21 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.camera_worker.set_volume_enabled(True)
 
-            self.volume_button.setText("DISABLE VOLUME CONTROL")
-            self.mouse_button.setText("ENABLE VIRTUAL MOUSE")
-            self.brightness_button.setText("ENABLE BRIGHTNESS")
-            self.media_button.setText("ENABLE MEDIA CONTROL")
+            self.volume_button.setText(
+                "DISABLE VOLUME CONTROL"
+            )
+
+            self.mouse_button.setText(
+                "ENABLE VIRTUAL MOUSE"
+            )
+
+            self.brightness_button.setText(
+                "ENABLE BRIGHTNESS"
+            )
+
+            self.media_button.setText(
+                "ENABLE MEDIA CONTROL"
+            )
 
             self.mode_value.setText("VOLUME CONTROL")
 
@@ -714,11 +866,15 @@ class AIRCTRLDashboard(QMainWindow):
                 "VOLUME CONTROL ENABLED — MOVE THUMB AND INDEX FINGER"
             )
 
+            self.log_activity("Volume control enabled")
+
         else:
 
             self.camera_worker.set_volume_enabled(False)
 
-            self.volume_button.setText("ENABLE VOLUME CONTROL")
+            self.volume_button.setText(
+                "ENABLE VOLUME CONTROL"
+            )
 
             self.mode_value.setText("TRACKING")
 
@@ -728,7 +884,11 @@ class AIRCTRLDashboard(QMainWindow):
                 "VOLUME CONTROL DISABLED"
             )
 
+            self.log_activity("Volume control disabled")
+
+    # -------------------------------------------------
     # BRIGHTNESS CONTROL
+    # -------------------------------------------------
 
     def toggle_brightness_control(self):
 
@@ -742,10 +902,21 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.camera_worker.set_brightness_enabled(True)
 
-            self.brightness_button.setText("DISABLE BRIGHTNESS")
-            self.mouse_button.setText("ENABLE VIRTUAL MOUSE")
-            self.volume_button.setText("ENABLE VOLUME CONTROL")
-            self.media_button.setText("ENABLE MEDIA CONTROL")
+            self.brightness_button.setText(
+                "DISABLE BRIGHTNESS"
+            )
+
+            self.mouse_button.setText(
+                "ENABLE VIRTUAL MOUSE"
+            )
+
+            self.volume_button.setText(
+                "ENABLE VOLUME CONTROL"
+            )
+
+            self.media_button.setText(
+                "ENABLE MEDIA CONTROL"
+            )
 
             self.mode_value.setText("BRIGHTNESS")
 
@@ -755,11 +926,15 @@ class AIRCTRLDashboard(QMainWindow):
                 "BRIGHTNESS ENABLED — MOVE THUMB AND INDEX FINGER"
             )
 
+            self.log_activity("Brightness control enabled")
+
         else:
 
             self.camera_worker.set_brightness_enabled(False)
 
-            self.brightness_button.setText("ENABLE BRIGHTNESS")
+            self.brightness_button.setText(
+                "ENABLE BRIGHTNESS"
+            )
 
             self.mode_value.setText("TRACKING")
 
@@ -769,7 +944,11 @@ class AIRCTRLDashboard(QMainWindow):
                 "BRIGHTNESS CONTROL DISABLED"
             )
 
+            self.log_activity("Brightness control disabled")
+
+    # -------------------------------------------------
     # MEDIA CONTROL
+    # -------------------------------------------------
 
     def toggle_media_control(self):
 
@@ -783,10 +962,21 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.camera_worker.set_media_enabled(True)
 
-            self.media_button.setText("DISABLE MEDIA CONTROL")
-            self.mouse_button.setText("ENABLE VIRTUAL MOUSE")
-            self.volume_button.setText("ENABLE VOLUME CONTROL")
-            self.brightness_button.setText("ENABLE BRIGHTNESS")
+            self.media_button.setText(
+                "DISABLE MEDIA CONTROL"
+            )
+
+            self.mouse_button.setText(
+                "ENABLE VIRTUAL MOUSE"
+            )
+
+            self.volume_button.setText(
+                "ENABLE VOLUME CONTROL"
+            )
+
+            self.brightness_button.setText(
+                "ENABLE BRIGHTNESS"
+            )
 
             self.mode_value.setText("MEDIA CONTROL")
 
@@ -796,11 +986,15 @@ class AIRCTRLDashboard(QMainWindow):
                 "MEDIA CONTROL ENABLED — SHOW A HAND GESTURE"
             )
 
+            self.log_activity("Media control enabled")
+
         else:
 
             self.camera_worker.set_media_enabled(False)
 
-            self.media_button.setText("ENABLE MEDIA CONTROL")
+            self.media_button.setText(
+                "ENABLE MEDIA CONTROL"
+            )
 
             self.mode_value.setText("TRACKING")
 
@@ -810,7 +1004,11 @@ class AIRCTRLDashboard(QMainWindow):
                 "MEDIA CONTROL DISABLED"
             )
 
+            self.log_activity("Media control disabled")
+
+    # -------------------------------------------------
     # STOP SYSTEM
+    # -------------------------------------------------
 
     def stop_system(self):
 
@@ -858,7 +1056,14 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.status_label.setText("SYSTEM STOPPED")
 
+        self.last_logged_tracking_status = ""
+        self.last_logged_gesture = ""
+
+        self.log_activity("System stopped")
+
+    # -------------------------------------------------
     # CLOSE APPLICATION
+    # -------------------------------------------------
 
     def closeEvent(self, event):
 
@@ -872,7 +1077,9 @@ class AIRCTRLDashboard(QMainWindow):
         event.accept()
 
 
+# -------------------------------------------------
 # APPLICATION ENTRY POINT
+# -------------------------------------------------
 
 if __name__ == "__main__":
 
