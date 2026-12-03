@@ -10,6 +10,7 @@ from mouse_controller import VirtualMouseController
 from volume_controller import VolumeController
 from brightness_controller import BrightnessController
 from media_controller import MediaController
+from gesture_engine import GestureEngine
 
 
 class CameraWorker(QThread):
@@ -30,6 +31,9 @@ class CameraWorker(QThread):
         self.volume_controller = VolumeController()
         self.brightness_controller = BrightnessController()
         self.media_controller = MediaController()
+
+        # Initialize advanced gesture engine
+        self.gesture_engine = GestureEngine()
 
         # Mode states
         self.mouse_enabled = False
@@ -165,8 +169,15 @@ class CameraWorker(QThread):
                         mp_hands.HAND_CONNECTIONS
                     )
 
+                    # Recognize gesture using our new engine
+                    recognized_gesture = (
+                        self.gesture_engine.recognize(
+                            hand.landmark
+                        )
+                    )
+
                     status = "HAND DETECTED"
-                    gesture = "HAND DETECTED"
+                    gesture = recognized_gesture
 
                     # ---------------------------------
                     # VOLUME CONTROL
@@ -266,6 +277,8 @@ class CameraWorker(QThread):
 
                 else:
 
+                    self.gesture_engine.recognize(None)
+
                     status = "SEARCHING FOR HAND"
                     gesture = "NO HAND DETECTED"
 
@@ -296,8 +309,20 @@ class CameraWorker(QThread):
                         2
                     )
 
+                else:
+
+                    cv2.putText(
+                        frame,
+                        gesture,
+                        (20, 40),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.7,
+                        (0, 255, 0),
+                        2
+                    )
+
                 # ---------------------------------
-                # CONVERT FRAME FOR PYSide6
+                # CONVERT FRAME FOR PYSIDE6
                 # ---------------------------------
 
                 rgb_display = cv2.cvtColor(

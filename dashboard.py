@@ -3,19 +3,10 @@ import sys
 from datetime import datetime
 
 from PySide6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QWidget,
-    QLabel,
-    QPushButton,
-    QVBoxLayout,
-    QHBoxLayout,
-    QFrame,
-    QGridLayout,
-    QSizePolicy,
-    QPlainTextEdit
+    QApplication, QMainWindow, QWidget, QLabel, QPushButton,
+    QVBoxLayout, QHBoxLayout, QFrame, QGridLayout,
+    QSizePolicy, QPlainTextEdit, QStackedWidget
 )
-
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 
@@ -29,495 +20,717 @@ class AIRCTRLDashboard(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("AIRCTRL PRO")
-        self.resize(1200, 900)
+        self.resize(1180, 780)
+        self.setMinimumSize(920, 680)
 
         self.camera_worker = None
+        self.current_frame_pixmap = None
+        self.active_mode = None
+
+        self.activity_log = None
         self.last_logged_gesture = ""
         self.last_logged_tracking_status = ""
-        self.activity_log = None
 
-        # SYSTEM MONITORING
         self.system_monitor = SystemMonitor()
+
         self.monitor_timer = QTimer(self)
         self.monitor_timer.timeout.connect(self.update_system_monitor)
 
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #0b1020;
+                background: #151114;
             }
 
             QWidget {
-                color: #e5e7eb;
-                font-family: Segoe UI;
+                color: #F1E9EC;
+                font-family: "Segoe UI";
             }
 
-            QFrame#Sidebar {
-                background-color: #111827;
-                border-right: 1px solid #253047;
+            QFrame#TopBar {
+                background: #1C171B;
+                border-bottom: 1px solid #38232D;
             }
 
             QLabel#Logo {
-                color: #22d3ee;
-                font-size: 25px;
-                font-weight: bold;
+                color: #F4E9ED;
+                font-size: 23px;
+                font-weight: 800;
+                letter-spacing: 2px;
             }
 
-            QLabel#Subtitle {
-                color: #8492a6;
+            QLabel#BrandCaption {
+                color: #95868D;
+                font-size: 9px;
+                letter-spacing: 2px;
+            }
+
+            QPushButton#NavButton {
+                background: transparent;
+                color: #AFA1A8;
+                border: 1px solid transparent;
+                border-radius: 8px;
+                padding: 10px 15px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+
+            QPushButton#NavButton:hover {
+                background: #30232A;
+                color: #FFFFFF;
+            }
+
+            QPushButton#NavButton[active="true"] {
+                background: #39232D;
+                color: #E6B3C2;
+                border: 1px solid #684052;
+            }
+
+            QLabel#PageTitle {
+                color: #F5EDF0;
+                font-size: 25px;
+                font-weight: 700;
+            }
+
+            QLabel#PageSubtitle {
+                color: #A99AA1;
                 font-size: 11px;
             }
 
-            QPushButton {
-                background-color: #182338;
-                color: #dbeafe;
-                border: 1px solid #26364f;
-                border-radius: 8px;
-                padding: 12px;
-                text-align: left;
+            QFrame#CameraCard {
+                background: #100D10;
+                border: 1px solid #62404E;
+                border-radius: 15px;
             }
 
-            QPushButton:hover {
-                background-color: #164e63;
-                border: 1px solid #22d3ee;
+            QLabel#CameraLabel {
+                color: #A99AA1;
+                font-size: 13px;
+                background: transparent;
             }
 
-            QPushButton:disabled {
-                color: #64748b;
-                background-color: #111827;
+            QLabel#SmallLabel {
+                color: #C38A9D;
+                font-size: 10px;
+                font-weight: bold;
+                letter-spacing: 2px;
+            }
+
+            QLabel#LiveStatus {
+                color: #D9A1B2;
+                font-size: 10px;
+                font-weight: bold;
+            }
+
+            QLabel#CameraIndicator {
+                color: #D9A1B2;
+                font-size: 10px;
+                font-weight: bold;
+                letter-spacing: 1px;
+            }
+
+            QFrame#ControlDock {
+                background: #21191E;
+                border: 1px solid #49323C;
+                border-radius: 14px;
+            }
+
+            QPushButton#ModeButton {
+                background: #2B2026;
+                color: #D9CBD1;
+                border: 1px solid #49323D;
+                border-radius: 9px;
+                padding: 13px 8px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+
+            QPushButton#ModeButton:hover {
+                background: #432B36;
+                border: 1px solid #956075;
+                color: #FFFFFF;
+            }
+
+            QPushButton#ModeButton:disabled {
+                background: #211B1F;
+                color: #6E6268;
+                border: 1px solid #342A30;
+            }
+
+            QPushButton#ModeButton[active="true"] {
+                background: #713C50;
+                color: #FFFFFF;
+                border: 1px solid #C08097;
             }
 
             QPushButton#StartButton {
-                background-color: #0891b2;
+                background: #91465F;
                 color: white;
+                border: 1px solid #AD637B;
+                border-radius: 9px;
+                padding: 12px;
                 font-weight: bold;
-                text-align: center;
+            }
+
+            QPushButton#StartButton:hover {
+                background: #A95470;
+                border: 1px solid #D18AA2;
             }
 
             QPushButton#StopButton {
-                background-color: #991b1b;
-                color: white;
+                background: #2B2026;
+                color: #E3BFCB;
+                border: 1px solid #684151;
+                border-radius: 9px;
+                padding: 12px;
                 font-weight: bold;
-                text-align: center;
             }
 
-            QFrame#Card {
-                background-color: #111c30;
-                border: 1px solid #26364f;
+            QPushButton#StopButton:hover {
+                background: #4B2C39;
+            }
+
+            QLabel#FooterStatus {
+                color: #B99AA5;
+                font-size: 10px;
+            }
+
+            QFrame#InfoCard {
+                background: #21191E;
+                border: 1px solid #49323C;
                 border-radius: 12px;
-            }
-
-            QLabel#CardTitle {
-                color: #94a3b8;
-                font-size: 12px;
-            }
-
-            QLabel#CardValue {
-                color: #22d3ee;
-                font-size: 22px;
-                font-weight: bold;
-            }
-
-            QLabel#CardValue[status="online"] {
-                color: #22c55e;
-            }
-
-            QLabel#CardValue[status="error"] {
-                color: #ef4444;
-            }
-
-            QLabel#CardValue[status="warning"] {
-                color: #f59e0b;
-            }
-
-            QFrame#Preview {
-                background-color: #080d18;
-                border: 1px solid #256477;
-                border-radius: 12px;
-            }
-
-            QFrame#GesturePanel {
-                background-color: #111c30;
-                border: 1px solid #256477;
-                border-radius: 12px;
-            }
-
-            QLabel#GestureTitle {
-                color: #94a3b8;
-                font-size: 12px;
-                font-weight: bold;
-            }
-
-            QLabel#GestureValue {
-                color: #22d3ee;
-                font-size: 19px;
-                font-weight: bold;
-            }
-
-            QFrame#MetricCard {
-                background-color: #111c30;
-                border: 1px solid #26364f;
-                border-radius: 10px;
             }
 
             QLabel#MetricTitle {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #B6A5AC;
+                font-size: 10px;
                 font-weight: bold;
             }
 
             QLabel#MetricValue {
-                color: #22d3ee;
-                font-size: 20px;
+                color: #E1A3B7;
+                font-size: 28px;
                 font-weight: bold;
             }
 
             QLabel#MetricDetail {
-                color: #8492a6;
-                font-size: 10px;
-            }
-
-            QFrame#ActivityPanel {
-                background-color: #111c30;
-                border: 1px solid #26364f;
-                border-radius: 12px;
-            }
-
-            QLabel#ActivityTitle {
-                color: #22d3ee;
-                font-size: 13px;
-                font-weight: bold;
+                color: #A99AA0;
+                font-size: 11px;
             }
 
             QPlainTextEdit#ActivityLog {
-                background-color: #080d18;
-                color: #94a3b8;
-                border: 1px solid #26364f;
-                border-radius: 7px;
-                padding: 8px;
+                background: #100D10;
+                color: #D3C4CA;
+                border: 1px solid #49323C;
+                border-radius: 9px;
+                padding: 12px;
                 font-family: Consolas;
                 font-size: 11px;
+            }
+
+            QPushButton#UtilityButton {
+                background: #30232A;
+                color: #E8DDE1;
+                border: 1px solid #49323C;
+                border-radius: 8px;
+                padding: 9px 14px;
+            }
+
+            QPushButton#UtilityButton:hover {
+                background: #49303B;
             }
         """)
 
         self.build_ui()
-
-        # Update system metrics immediately, then every second.
         self.update_system_monitor()
         self.monitor_timer.start(1000)
 
-        self.log_activity("AIRCTRL PRO dashboard initialized")
+        self.log_activity("AIRCTRL PRO initialized")
 
-    # -------------------------------------------------
-    # BUILD USER INTERFACE
-    # -------------------------------------------------
+    # =================================================
+    # MAIN UI
+    # =================================================
 
     def build_ui(self):
 
         central = QWidget()
         self.setCentralWidget(central)
 
-        main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        # SIDEBAR
+        header = QFrame()
+        header.setObjectName("TopBar")
+        header.setFixedHeight(78)
 
-        sidebar = QFrame()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(230)
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(28, 8, 28, 8)
 
-        side_layout = QVBoxLayout(sidebar)
-        side_layout.setContentsMargins(20, 25, 20, 20)
+        brand = QVBoxLayout()
+        brand.setSpacing(0)
 
         logo = QLabel("AIRCTRL PRO")
         logo.setObjectName("Logo")
 
-        subtitle = QLabel("GESTURE CONTROL SYSTEM")
-        subtitle.setObjectName("Subtitle")
+        caption = QLabel("INTELLIGENT GESTURE INTERFACE")
+        caption.setObjectName("BrandCaption")
 
-        side_layout.addWidget(logo)
-        side_layout.addWidget(subtitle)
-        side_layout.addSpacing(35)
+        brand.addWidget(logo)
+        brand.addWidget(caption)
 
-        for item in [
-            "Dashboard",
-            "Virtual Mouse",
-            "Volume Control",
-            "Brightness",
-            "Media Control",
-            "Settings"
-        ]:
+        header_layout.addLayout(brand)
+        header_layout.addStretch()
 
-            button = QPushButton(item)
-            side_layout.addWidget(button)
+        self.nav_buttons = {}
 
-        side_layout.addStretch()
-        side_layout.addWidget(QLabel("AIRCTRL PRO | v1.0"))
+        for name in ["Dashboard", "Activity", "System", "About"]:
 
-        # MAIN CONTENT
+            key = name.lower()
 
-        content = QWidget()
+            button = QPushButton(name)
+            button.setObjectName("NavButton")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
 
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(30, 25, 30, 25)
-        content_layout.setSpacing(14)
+            button.clicked.connect(
+                lambda checked=False, page=key: self.show_page(page)
+            )
 
-        heading = QLabel("System Dashboard")
-        heading.setStyleSheet(
-            "font-size: 25px; font-weight: bold;"
+            self.nav_buttons[key] = button
+            header_layout.addWidget(button)
+
+        root.addWidget(header)
+
+        self.stack = QStackedWidget()
+
+        self.pages = {
+            "dashboard": self.build_dashboard_page(),
+            "activity": self.build_activity_page(),
+            "system": self.build_system_page(),
+            "about": self.build_about_page()
+        }
+
+        for page in self.pages.values():
+            self.stack.addWidget(page)
+
+        root.addWidget(self.stack, 1)
+
+        self.show_page("dashboard")
+
+    # =================================================
+    # DASHBOARD PAGE
+    # =================================================
+
+    def build_dashboard_page(self):
+
+        page = QWidget()
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 20, 28, 17)
+        layout.setSpacing(12)
+
+        heading_row = QHBoxLayout()
+
+        heading_group = QVBoxLayout()
+        heading_group.setSpacing(3)
+
+        title = QLabel("Control Studio")
+        title.setObjectName("PageTitle")
+
+        subtitle = QLabel(
+            "A more natural way to interact with your computer."
         )
+        subtitle.setObjectName("PageSubtitle")
 
-        description = QLabel(
-            "Control your computer using intelligent hand gestures."
-        )
+        heading_group.addWidget(title)
+        heading_group.addWidget(subtitle)
 
-        description.setStyleSheet("color: #94a3b8;")
+        heading_row.addLayout(heading_group)
+        heading_row.addStretch()
 
-        content_layout.addWidget(heading)
-        content_layout.addWidget(description)
+        self.home_status = QLabel("● STANDBY")
+        self.home_status.setObjectName("LiveStatus")
 
-        # STATUS CARDS
+        heading_row.addWidget(self.home_status)
+        layout.addLayout(heading_row)
 
-        cards_layout = QGridLayout()
-        cards_layout.setSpacing(15)
+        # CAMERA CARD
 
-        self.camera_value = QLabel("OFFLINE")
-        self.tracking_value = QLabel("WAITING")
-        self.mode_value = QLabel("NONE")
-        self.system_value = QLabel("STANDBY")
+        camera_card = QFrame()
+        camera_card.setObjectName("CameraCard")
+        camera_card.setMinimumHeight(300)
 
-        card_data = [
-            ("CAMERA", self.camera_value),
-            ("HAND TRACKING", self.tracking_value),
-            ("ACTIVE MODE", self.mode_value),
-            ("SYSTEM", self.system_value)
-        ]
+        camera_layout = QVBoxLayout(camera_card)
+        camera_layout.setContentsMargins(14, 11, 14, 11)
+        camera_layout.setSpacing(8)
 
-        for index, (title, value) in enumerate(card_data):
+        camera_header = QHBoxLayout()
 
-            card = QFrame()
-            card.setObjectName("Card")
+        camera_title = QLabel("CAMERA FEED")
+        camera_title.setObjectName("SmallLabel")
 
-            card_layout = QVBoxLayout(card)
+        self.camera_indicator = QLabel("● OFFLINE")
+        self.camera_indicator.setObjectName("CameraIndicator")
 
-            title_label = QLabel(title)
-            title_label.setObjectName("CardTitle")
+        camera_header.addWidget(camera_title)
+        camera_header.addStretch()
+        camera_header.addWidget(self.camera_indicator)
 
-            value.setObjectName("CardValue")
-
-            card_layout.addWidget(title_label)
-            card_layout.addWidget(value)
-
-            cards_layout.addWidget(card, 0, index)
-
-        content_layout.addLayout(cards_layout)
-
-        # LIVE SYSTEM MONITORING CARDS
-
-        monitor_layout = QHBoxLayout()
-        monitor_layout.setSpacing(12)
-
-        self.cpu_value = QLabel("0.0%")
-        self.cpu_detail = QLabel("Processor utilization")
-
-        self.ram_value = QLabel("0.0%")
-        self.ram_detail = QLabel("0.00 / 0.00 GB")
-
-        self.battery_value = QLabel("N/A")
-        self.battery_detail = QLabel("Battery unavailable")
-
-        metric_data = [
-            ("CPU USAGE", self.cpu_value, self.cpu_detail),
-            ("RAM USAGE", self.ram_value, self.ram_detail),
-            ("BATTERY", self.battery_value, self.battery_detail),
-        ]
-
-        for title, value, detail in metric_data:
-
-            metric_card = QFrame()
-            metric_card.setObjectName("MetricCard")
-            metric_card.setMinimumHeight(82)
-
-            metric_card_layout = QVBoxLayout(metric_card)
-            metric_card_layout.setContentsMargins(12, 8, 12, 8)
-            metric_card_layout.setSpacing(2)
-
-            title_label = QLabel(title)
-            title_label.setObjectName("MetricTitle")
-            value.setObjectName("MetricValue")
-            detail.setObjectName("MetricDetail")
-
-            metric_card_layout.addWidget(title_label)
-            metric_card_layout.addWidget(value)
-            metric_card_layout.addWidget(detail)
-
-            monitor_layout.addWidget(metric_card)
-
-        content_layout.addLayout(monitor_layout)
-
-        # CAMERA PREVIEW
-
-        preview = QFrame()
-        preview.setObjectName("Preview")
-        preview.setMinimumHeight(250)
-
-        preview_layout = QVBoxLayout(preview)
+        camera_layout.addLayout(camera_header)
 
         self.camera_label = QLabel(
-            "CAMERA PREVIEW\n\nPress START SYSTEM to activate"
+            "AIRCTRL PRO\n\n"
+            "Press START SYSTEM to activate camera"
         )
 
-        self.camera_label.setAlignment(
-            Qt.AlignmentFlag.AlignCenter
-        )
-
-        self.camera_label.setStyleSheet(
-            "color: #64748b; font-size: 16px;"
-        )
+        self.camera_label.setObjectName("CameraLabel")
+        self.camera_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.camera_label.setSizePolicy(
             QSizePolicy.Policy.Ignored,
             QSizePolicy.Policy.Ignored
         )
 
-        preview_layout.addWidget(self.camera_label)
-        content_layout.addWidget(preview, 1)
+        camera_layout.addWidget(self.camera_label, 1)
+        layout.addWidget(camera_card, 1)
 
-        # LIVE GESTURE PANEL
+        # DETECTED GESTURE STRIP
 
-        gesture_panel = QFrame()
-        gesture_panel.setObjectName("GesturePanel")
-        gesture_panel.setMinimumHeight(75)
+        gesture_row = QHBoxLayout()
 
-        gesture_layout = QVBoxLayout(gesture_panel)
+        gesture_title = QLabel("DETECTED GESTURE")
+        gesture_title.setObjectName("SmallLabel")
 
-        gesture_title = QLabel("LIVE GESTURE")
-        gesture_title.setObjectName("GestureTitle")
+        self.gesture_value = QLabel("WAITING")
+        self.gesture_value.setObjectName("LiveStatus")
 
-        self.gesture_value = QLabel("SYSTEM INACTIVE")
-        self.gesture_value.setObjectName("GestureValue")
+        gesture_row.addWidget(gesture_title)
+        gesture_row.addStretch()
+        gesture_row.addWidget(self.gesture_value)
 
-        gesture_layout.addWidget(gesture_title)
-        gesture_layout.addWidget(self.gesture_value)
+        layout.addLayout(gesture_row)
 
-        content_layout.addWidget(gesture_panel)
+        # CONTROL DOCK
 
-        # ACTIVITY LOG PANEL
+        dock = QFrame()
+        dock.setObjectName("ControlDock")
 
-        activity_panel = QFrame()
-        activity_panel.setObjectName("ActivityPanel")
-        activity_panel.setMinimumHeight(125)
-        activity_panel.setMaximumHeight(150)
+        dock_layout = QVBoxLayout(dock)
+        dock_layout.setContentsMargins(13, 12, 13, 12)
+        dock_layout.setSpacing(10)
 
-        activity_layout = QVBoxLayout(activity_panel)
+        dock_header = QHBoxLayout()
 
-        activity_title = QLabel("SYSTEM ACTIVITY LOG")
-        activity_title.setObjectName("ActivityTitle")
+        mode_title = QLabel("CONTROL MODES")
+        mode_title.setObjectName("SmallLabel")
+
+        dock_hint = QLabel("SELECT ONE MODE")
+        dock_hint.setStyleSheet(
+            "color: #897A81; font-size: 9px; letter-spacing: 1px;"
+        )
+
+        dock_header.addWidget(mode_title)
+        dock_header.addStretch()
+        dock_header.addWidget(dock_hint)
+
+        dock_layout.addLayout(dock_header)
+
+        mode_grid = QGridLayout()
+        mode_grid.setSpacing(9)
+
+        self.mouse_button = QPushButton("⌖  VIRTUAL MOUSE")
+        self.volume_button = QPushButton("◖  VOLUME")
+        self.brightness_button = QPushButton("☼  BRIGHTNESS")
+        self.media_button = QPushButton("♫  MEDIA")
+
+        self.mode_buttons = {
+            "mouse": self.mouse_button,
+            "volume": self.volume_button,
+            "brightness": self.brightness_button,
+            "media": self.media_button
+        }
+
+        for button in self.mode_buttons.values():
+
+            button.setObjectName("ModeButton")
+            button.setMinimumHeight(46)
+            button.setProperty("active", False)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setEnabled(False)
+
+        mode_grid.addWidget(self.mouse_button, 0, 0)
+        mode_grid.addWidget(self.volume_button, 0, 1)
+        mode_grid.addWidget(self.brightness_button, 0, 2)
+        mode_grid.addWidget(self.media_button, 0, 3)
+
+        dock_layout.addLayout(mode_grid)
+
+        # START / STOP BUTTONS
+
+        action_row = QHBoxLayout()
+        action_row.setSpacing(9)
+
+        self.start_button = QPushButton("START SYSTEM")
+        self.start_button.setObjectName("StartButton")
+        self.start_button.setMinimumHeight(43)
+
+        self.stop_button = QPushButton("STOP SYSTEM")
+        self.stop_button.setObjectName("StopButton")
+        self.stop_button.setMinimumHeight(43)
+
+        self.start_button.clicked.connect(self.start_system)
+        self.stop_button.clicked.connect(self.stop_system)
+
+        action_row.addWidget(self.start_button, 3)
+        action_row.addWidget(self.stop_button, 1)
+
+        dock_layout.addLayout(action_row)
+        layout.addWidget(dock)
+
+        # FOOTER
+
+        self.status_label = QLabel("READY — SYSTEM STANDBY")
+        self.status_label.setObjectName("FooterStatus")
+
+        layout.addWidget(self.status_label)
+
+        # MODE BUTTON CONNECTIONS
+
+        self.mouse_button.clicked.connect(
+            lambda: self.toggle_mode("mouse")
+        )
+
+        self.volume_button.clicked.connect(
+            lambda: self.toggle_mode("volume")
+        )
+
+        self.brightness_button.clicked.connect(
+            lambda: self.toggle_mode("brightness")
+        )
+
+        self.media_button.clicked.connect(
+            lambda: self.toggle_mode("media")
+        )
+
+        return page
+
+    # =================================================
+    # ACTIVITY PAGE
+    # =================================================
+
+    def build_activity_page(self):
+
+        page = QWidget()
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(30, 28, 30, 25)
+        layout.setSpacing(14)
+
+        heading_row = QHBoxLayout()
+        heading_group = QVBoxLayout()
+
+        title = QLabel("Activity History")
+        title.setObjectName("PageTitle")
+
+        subtitle = QLabel(
+            "System events and gesture activity."
+        )
+        subtitle.setObjectName("PageSubtitle")
+
+        heading_group.addWidget(title)
+        heading_group.addWidget(subtitle)
+
+        heading_row.addLayout(heading_group)
+        heading_row.addStretch()
+
+        clear_button = QPushButton("CLEAR HISTORY")
+        clear_button.setObjectName("UtilityButton")
+        clear_button.clicked.connect(self.clear_activity_log)
+
+        heading_row.addWidget(clear_button)
+        layout.addLayout(heading_row)
 
         self.activity_log = QPlainTextEdit()
         self.activity_log.setObjectName("ActivityLog")
         self.activity_log.setReadOnly(True)
-        self.activity_log.setPlaceholderText(
-            "System events will appear here..."
+        self.activity_log.setMaximumBlockCount(500)
+
+        layout.addWidget(self.activity_log, 1)
+
+        return page
+
+    # =================================================
+    # SYSTEM PAGE
+    # =================================================
+
+    def build_system_page(self):
+
+        page = QWidget()
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(30, 28, 30, 25)
+        layout.setSpacing(15)
+
+        title = QLabel("System Overview")
+        title.setObjectName("PageTitle")
+
+        subtitle = QLabel(
+            "Live hardware and system information."
         )
-        self.activity_log.setMaximumBlockCount(200)
+        subtitle.setObjectName("PageSubtitle")
 
-        activity_layout.addWidget(activity_title)
-        activity_layout.addWidget(self.activity_log)
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
 
-        content_layout.addWidget(activity_panel)
+        grid = QGridLayout()
+        grid.setSpacing(14)
 
-        # CONTROL BUTTONS
+        self.cpu_value = QLabel("0.0%")
+        self.cpu_detail = QLabel("Processor utilization")
 
-        control_layout = QVBoxLayout()
-        control_layout.setSpacing(10)
+        self.ram_value = QLabel("0.0%")
+        self.ram_detail = QLabel("Memory usage")
 
-        # FIRST ROW
+        self.battery_value = QLabel("N/A")
+        self.battery_detail = QLabel("Battery unavailable")
 
-        top_controls = QHBoxLayout()
+        self.system_info_value = QLabel("Windows")
+        self.system_info_detail = QLabel("Operating system")
 
-        start_button = QPushButton("START SYSTEM")
-        stop_button = QPushButton("STOP SYSTEM")
+        metric_items = [
+            ("CPU USAGE", self.cpu_value, self.cpu_detail),
+            ("RAM USAGE", self.ram_value, self.ram_detail),
+            ("BATTERY", self.battery_value, self.battery_detail),
+            (
+                "OPERATING SYSTEM",
+                self.system_info_value,
+                self.system_info_detail
+            )
+        ]
 
-        self.mouse_button = QPushButton(
-            "ENABLE VIRTUAL MOUSE"
+        for index, (name, value, detail) in enumerate(metric_items):
+
+            card = QFrame()
+            card.setObjectName("InfoCard")
+            card.setMinimumHeight(135)
+
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(18, 15, 18, 15)
+
+            name_label = QLabel(name)
+            name_label.setObjectName("MetricTitle")
+
+            value.setObjectName("MetricValue")
+            detail.setObjectName("MetricDetail")
+
+            card_layout.addWidget(name_label)
+            card_layout.addWidget(value)
+            card_layout.addWidget(detail)
+            card_layout.addStretch()
+
+            grid.addWidget(card, index // 2, index % 2)
+
+        layout.addLayout(grid)
+        layout.addStretch()
+
+        return page
+
+    # =================================================
+    # ABOUT PAGE
+    # =================================================
+
+    def build_about_page(self):
+
+        page = QWidget()
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(30, 28, 30, 25)
+        layout.setSpacing(15)
+
+        title = QLabel("About AIRCTRL PRO")
+        title.setObjectName("PageTitle")
+
+        subtitle = QLabel(
+            "Intelligent touchless computer interaction."
+        )
+        subtitle.setObjectName("PageSubtitle")
+
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+
+        card = QFrame()
+        card.setObjectName("InfoCard")
+
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(22, 20, 22, 20)
+        card_layout.setSpacing(12)
+
+        brand = QLabel("AIRCTRL PRO")
+        brand.setObjectName("Logo")
+
+        version = QLabel("VERSION 1.0")
+        version.setObjectName("SmallLabel")
+
+        description = QLabel(
+            "AIRCTRL PRO combines computer vision, hand tracking "
+            "and desktop automation to enable natural computer "
+            "interaction through hand gestures."
+        )
+        description.setWordWrap(True)
+        description.setStyleSheet(
+            "color: #C8B9BF; font-size: 13px;"
         )
 
-        start_button.setObjectName("StartButton")
-        stop_button.setObjectName("StopButton")
+        card_layout.addWidget(brand)
+        card_layout.addWidget(version)
+        card_layout.addWidget(description)
 
-        start_button.clicked.connect(self.start_system)
-        stop_button.clicked.connect(self.stop_system)
+        layout.addWidget(card)
 
-        top_controls.addWidget(start_button)
-        top_controls.addWidget(stop_button)
-        top_controls.addWidget(self.mouse_button)
+        feature_title = QLabel("CONTROL CAPABILITIES")
+        feature_title.setObjectName("SmallLabel")
 
-        # SECOND ROW
+        layout.addWidget(feature_title)
 
-        bottom_controls = QHBoxLayout()
+        features = [
+            "Virtual Mouse — cursor movement and clicking",
+            "Volume — gesture-based audio control",
+            "Brightness — gesture-based display control",
+            "Media — playback and track controls",
+            "Hand Tracking — real-time gesture recognition"
+        ]
 
-        self.volume_button = QPushButton(
-            "ENABLE VOLUME CONTROL"
-        )
+        for feature in features:
 
-        self.brightness_button = QPushButton(
-            "ENABLE BRIGHTNESS"
-        )
+            label = QLabel("•  " + feature)
+            label.setStyleSheet(
+                "color: #C8B9BF; padding: 5px;"
+            )
 
-        self.media_button = QPushButton(
-            "ENABLE MEDIA CONTROL"
-        )
+            layout.addWidget(label)
 
-        bottom_controls.addWidget(self.volume_button)
-        bottom_controls.addWidget(self.brightness_button)
-        bottom_controls.addWidget(self.media_button)
+        layout.addStretch()
 
-        # INITIAL BUTTON STATES
+        return page
 
-        self.mouse_button.setEnabled(False)
-        self.volume_button.setEnabled(False)
-        self.brightness_button.setEnabled(False)
-        self.media_button.setEnabled(False)
+    # =================================================
+    # NAVIGATION
+    # =================================================
 
-        # CONNECT MODE BUTTONS
+    def show_page(self, name):
 
-        self.mouse_button.clicked.connect(
-            self.toggle_virtual_mouse
-        )
+        self.stack.setCurrentWidget(self.pages[name])
 
-        self.volume_button.clicked.connect(
-            self.toggle_volume_control
-        )
+        for key, button in self.nav_buttons.items():
 
-        self.brightness_button.clicked.connect(
-            self.toggle_brightness_control
-        )
+            button.setProperty("active", key == name)
 
-        self.media_button.clicked.connect(
-            self.toggle_media_control
-        )
+            button.style().unpolish(button)
+            button.style().polish(button)
+            button.update()
 
-        control_layout.addLayout(top_controls)
-        control_layout.addLayout(bottom_controls)
-
-        content_layout.addLayout(control_layout)
-
-        # STATUS MESSAGE
-
-        self.status_label = QLabel("SYSTEM STANDBY — READY")
-
-        self.status_label.setStyleSheet(
-            "color: #22d3ee; padding: 8px;"
-        )
-
-        content_layout.addWidget(self.status_label)
-
-        main_layout.addWidget(sidebar)
-        main_layout.addWidget(content)
-
-    # -------------------------------------------------
-    # ACTIVITY LOG HELPER
-    # -------------------------------------------------
+    # =================================================
+    # ACTIVITY LOG
+    # =================================================
 
     def log_activity(self, message):
 
@@ -533,106 +746,152 @@ class AIRCTRLDashboard(QMainWindow):
         scrollbar = self.activity_log.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
-    # -------------------------------------------------
-    # STATUS CARD HELPER
-    # -------------------------------------------------
+    def clear_activity_log(self):
 
-    def set_card_status(self, label, text, status="normal"):
+        self.activity_log.clear()
+        self.log_activity("Activity history cleared")
 
-        label.setText(text)
-        label.setProperty("status", status)
-
-        label.style().unpolish(label)
-        label.style().polish(label)
-        label.update()
-
-    # -------------------------------------------------
-    # LIVE SYSTEM MONITORING
-    # -------------------------------------------------
+    # =================================================
+    # SYSTEM MONITOR
+    # =================================================
 
     def update_system_monitor(self):
 
         try:
-            cpu_usage = self.system_monitor.get_cpu_usage()
-            ram_usage = self.system_monitor.get_ram_usage()
-            battery_status = self.system_monitor.get_battery_status()
 
-            self.cpu_value.setText(f"{cpu_usage:.1f}%")
-            self.ram_value.setText(f"{ram_usage['percent']:.1f}%")
+            cpu = self.system_monitor.get_cpu_usage()
+            ram = self.system_monitor.get_ram_usage()
+            battery = self.system_monitor.get_battery_status()
+            info = self.system_monitor.get_system_info()
 
-            self.ram_detail.setText(
-                f"{ram_usage['used']:.2f} / {ram_usage['total']:.2f} GB"
+            self.cpu_value.setText(f"{cpu:.1f}%")
+
+            self.ram_value.setText(
+                f"{ram['percent']:.1f}%"
             )
 
-            if battery_status["available"]:
+            self.ram_detail.setText(
+                f"{ram['used']:.2f} / {ram['total']:.2f} GB"
+            )
+
+            if battery["available"]:
 
                 self.battery_value.setText(
-                    f"{battery_status['percent']}%"
+                    f"{battery['percent']}%"
                 )
 
-                power_state = (
-                    "Charging" if battery_status["plugged"]
+                self.battery_detail.setText(
+                    "Charging" if battery["plugged"]
                     else "On battery"
                 )
 
-                self.battery_detail.setText(power_state)
-
             else:
+
                 self.battery_value.setText("N/A")
-                self.battery_detail.setText("Battery unavailable")
+                self.battery_detail.setText(
+                    "Battery unavailable"
+                )
+
+            self.system_info_value.setText(info["system"])
+            self.system_info_detail.setText(info["release"])
 
         except Exception:
+
             self.cpu_value.setText("ERROR")
             self.ram_value.setText("ERROR")
             self.battery_value.setText("ERROR")
 
-    # -------------------------------------------------
-    # ACTIVE MODE HIGHLIGHTING
-    # -------------------------------------------------
+    # =================================================
+    # MODE MANAGEMENT
+    # =================================================
 
-    def highlight_mode(self, active_button):
+    def set_active_mode(self, mode):
 
-        buttons = [
-            self.mouse_button,
-            self.volume_button,
-            self.brightness_button,
-            self.media_button
-        ]
+        self.active_mode = mode
 
-        for button in buttons:
+        original_names = {
+            "mouse": "⌖  VIRTUAL MOUSE",
+            "volume": "◖  VOLUME",
+            "brightness": "☼  BRIGHTNESS",
+            "media": "♫  MEDIA"
+        }
 
-            if button == active_button:
+        for key, button in self.mode_buttons.items():
 
-                button.setStyleSheet("""
-                    QPushButton {
-                        background-color: #164e63;
-                        color: #22d3ee;
-                        border: 2px solid #22d3ee;
-                        border-radius: 8px;
-                        padding: 12px;
-                        font-weight: bold;
-                    }
-                """)
+            active = key == mode
 
-            else:
-                button.setStyleSheet("")
+            button.setProperty("active", active)
 
-    # -------------------------------------------------
-    # RESET MODE BUTTONS
-    # -------------------------------------------------
+            button.style().unpolish(button)
+            button.style().polish(button)
+            button.update()
 
-    def reset_mode_buttons(self):
+            button.setText(
+                original_names[key] +
+                ("  •  ACTIVE" if active else "")
+            )
 
-        self.mouse_button.setText("ENABLE VIRTUAL MOUSE")
-        self.volume_button.setText("ENABLE VOLUME CONTROL")
-        self.brightness_button.setText("ENABLE BRIGHTNESS")
-        self.media_button.setText("ENABLE MEDIA CONTROL")
+    def toggle_mode(self, mode):
 
-        self.highlight_mode(None)
+        if (
+            self.camera_worker is None
+            or not self.camera_worker.isRunning()
+        ):
+            return
 
-    # -------------------------------------------------
+        if self.active_mode == mode:
+
+            self.disable_current_mode()
+            return
+
+        self.disable_current_mode()
+
+        setters = {
+            "mouse": self.camera_worker.set_mouse_enabled,
+            "volume": self.camera_worker.set_volume_enabled,
+            "brightness": self.camera_worker.set_brightness_enabled,
+            "media": self.camera_worker.set_media_enabled
+        }
+
+        setters[mode](True)
+
+        self.set_active_mode(mode)
+
+        descriptions = {
+            "mouse": "VIRTUAL MOUSE ENABLED",
+            "volume": "VOLUME CONTROL ENABLED",
+            "brightness": "BRIGHTNESS CONTROL ENABLED",
+            "media": "MEDIA CONTROL ENABLED"
+        }
+
+        self.status_label.setText(descriptions[mode])
+        self.log_activity(f"{mode.upper()} mode enabled")
+
+    def disable_current_mode(self):
+
+        if self.camera_worker is None:
+            return
+
+        setters = {
+            "mouse": self.camera_worker.set_mouse_enabled,
+            "volume": self.camera_worker.set_volume_enabled,
+            "brightness": self.camera_worker.set_brightness_enabled,
+            "media": self.camera_worker.set_media_enabled
+        }
+
+        if self.active_mode in setters:
+
+            setters[self.active_mode](False)
+
+            self.log_activity(
+                f"{self.active_mode.upper()} mode disabled"
+            )
+
+        self.set_active_mode(None)
+
+    # =================================================
     # START SYSTEM
-    # -------------------------------------------------
+    # =================================================
 
     def start_system(self):
 
@@ -642,11 +901,16 @@ class AIRCTRLDashboard(QMainWindow):
         ):
 
             self.status_label.setText(
-                "CAMERA IS ALREADY RUNNING"
+                "SYSTEM IS ALREADY RUNNING"
             )
             return
 
-        self.camera_label.setText("Starting camera...")
+        self.camera_label.setPixmap(QPixmap())
+        self.camera_label.setText("INITIALIZING CAMERA...")
+        self.current_frame_pixmap = None
+
+        self.last_logged_tracking_status = ""
+        self.last_logged_gesture = ""
 
         try:
             self.camera_worker = CameraWorker()
@@ -654,17 +918,14 @@ class AIRCTRLDashboard(QMainWindow):
         except Exception as error:
 
             self.status_label.setText(
-                f"Controller initialization failed: {error}"
+                f"INITIALIZATION FAILED: {error}"
             )
 
-            self.set_card_status(
-                self.system_value,
-                "ERROR",
-                "error"
-            )
+            self.home_status.setText("● ERROR")
+            self.camera_indicator.setText("● ERROR")
 
             self.log_activity(
-                f"Controller initialization failed: {error}"
+                f"Initialization failed: {error}"
             )
 
             return
@@ -687,120 +948,78 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.camera_worker.start()
 
-        self.mouse_button.setEnabled(True)
-        self.volume_button.setEnabled(True)
-        self.brightness_button.setEnabled(True)
-        self.media_button.setEnabled(True)
+        for button in self.mode_buttons.values():
+            button.setEnabled(True)
 
-        self.reset_mode_buttons()
+        self.set_active_mode(None)
 
-        self.set_card_status(
-            self.camera_value,
-            "STARTING",
-            "warning"
-        )
+        self.camera_indicator.setText("● STARTING")
+        self.home_status.setText("● STARTING")
+        self.gesture_value.setText("WAITING")
 
-        self.set_card_status(
-            self.tracking_value,
-            "WAITING",
-            "warning"
-        )
-
-        self.set_card_status(
-            self.system_value,
-            "ACTIVE",
-            "online"
-        )
-
-        self.mode_value.setText("TRACKING")
-        self.gesture_value.setText("WAITING FOR HAND")
-
-        self.status_label.setText(
-            "SYSTEM STARTED — INITIALIZING CAMERA"
-        )
+        self.status_label.setText("CAMERA INITIALIZING")
 
         self.log_activity("System started")
         self.log_activity("Camera initialization requested")
 
-    # -------------------------------------------------
+    # =================================================
     # CAMERA FRAME
-    # -------------------------------------------------
+    # =================================================
 
     def update_camera_frame(self, image):
 
-        pixmap = QPixmap.fromImage(image)
+        self.current_frame_pixmap = QPixmap.fromImage(image)
+        self.display_camera_frame()
 
-        scaled_pixmap = pixmap.scaled(
+        # Camera LIVE status is independent of hand detection.
+        # It changes only when the camera starts, stops or errors.
+
+        if self.camera_indicator.text() != "● LIVE":
+
+            self.camera_indicator.setText("● LIVE")
+            self.home_status.setText("● LIVE")
+
+            self.log_activity("Camera is online")
+
+    def display_camera_frame(self):
+
+        if self.current_frame_pixmap is None:
+            return
+
+        if self.camera_label.width() <= 0:
+            return
+
+        scaled = self.current_frame_pixmap.scaled(
             self.camera_label.size(),
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation
         )
 
-        self.camera_label.setPixmap(scaled_pixmap)
+        self.camera_label.setPixmap(scaled)
 
-        if self.camera_value.text() != "ONLINE":
+    def resizeEvent(self, event):
 
-            self.set_card_status(
-                self.camera_value,
-                "ONLINE",
-                "online"
-            )
+        super().resizeEvent(event)
+        self.display_camera_frame()
 
-            self.log_activity("Camera is online")
-
-    # -------------------------------------------------
+    # =================================================
     # TRACKING STATUS
-    # -------------------------------------------------
+    # =================================================
 
     def update_tracking_status(self, status):
 
+        # IMPORTANT:
+        # Do not change camera_indicator when hand detection changes.
+
         if status == "HAND DETECTED":
 
-            self.set_card_status(
-                self.tracking_value,
-                "DETECTED",
-                "online"
-            )
-
-            self.status_label.setText(
-                "HAND DETECTED — TRACKING ACTIVE"
-            )
+            self.gesture_value.setText("HAND DETECTED")
+            self.status_label.setText("HAND TRACKING ACTIVE")
 
         elif status == "SEARCHING FOR HAND":
 
-            self.set_card_status(
-                self.tracking_value,
-                "SEARCHING",
-                "warning"
-            )
-
-            self.status_label.setText(
-                "CAMERA ACTIVE — SEARCHING FOR HAND"
-            )
-
-        elif status == "MOUSE ACTIVE":
-
-            self.status_label.setText(
-                "VIRTUAL MOUSE ACTIVE"
-            )
-
-        elif status == "PINCH":
-
-            self.status_label.setText(
-                "PINCH DETECTED"
-            )
-
-        elif status == "DRAGGING":
-
-            self.status_label.setText(
-                "DRAGGING — RELEASE PINCH TO DROP"
-            )
-
-        elif status == "RIGHT CLICK":
-
-            self.status_label.setText(
-                "RIGHT CLICK DETECTED"
-            )
+            self.gesture_value.setText("NO HAND DETECTED")
+            self.status_label.setText("SEARCHING FOR HAND")
 
         elif status.startswith("VOLUME CONTROL:"):
 
@@ -814,315 +1033,77 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.status_label.setText(status)
 
-        self.tracking_value.setToolTip(status)
+        elif status in [
+            "MOUSE ACTIVE", "PINCH", "DRAGGING", "RIGHT CLICK"
+        ]:
 
-        # Avoid logging the same tracking status repeatedly.
+            self.status_label.setText(status)
 
-        if status != self.last_logged_tracking_status:
+        elif status == "CAMERA STOPPED":
+
+            self.camera_indicator.setText("● OFFLINE")
+            self.home_status.setText("● STANDBY")
+
+        # Avoid filling the activity log with repeated
+        # hand-detection/searching messages.
+
+        ignored_statuses = [
+            "HAND DETECTED",
+            "SEARCHING FOR HAND"
+        ]
+
+        if (
+            status not in ignored_statuses
+            and status != self.last_logged_tracking_status
+        ):
 
             self.log_activity(status)
             self.last_logged_tracking_status = status
 
-    # -------------------------------------------------
-    # LIVE GESTURE UPDATE
-    # -------------------------------------------------
+    # =================================================
+    # GESTURE STATUS
+    # =================================================
 
     def update_gesture_status(self, gesture):
 
         self.gesture_value.setText(gesture)
 
-        # Avoid repeated identical gesture entries.
+        # Avoid logging repeated hand-detection states.
+        if gesture in [
+            "HAND DETECTED",
+            "NO HAND DETECTED",
+            "SEARCHING FOR HAND",
+            "WAITING"
+        ]:
+            return
 
         if gesture != self.last_logged_gesture:
 
-            self.log_activity(
-                f"Gesture detected: {gesture}"
-            )
-
+            self.log_activity(f"Gesture: {gesture}")
             self.last_logged_gesture = gesture
 
-    # -------------------------------------------------
+    # =================================================
     # CAMERA ERROR
-    # -------------------------------------------------
+    # =================================================
 
     def handle_camera_error(self, message):
 
         self.status_label.setText(message)
 
-        self.set_card_status(
-            self.camera_value,
-            "ERROR",
-            "error"
-        )
-
-        self.set_card_status(
-            self.system_value,
-            "ERROR",
-            "error"
-        )
-
-        self.set_card_status(
-            self.tracking_value,
-            "UNAVAILABLE",
-            "error"
-        )
-
+        self.camera_indicator.setText("● ERROR")
+        self.home_status.setText("● ERROR")
         self.gesture_value.setText("CAMERA ERROR")
 
-        self.mouse_button.setEnabled(False)
-        self.volume_button.setEnabled(False)
-        self.brightness_button.setEnabled(False)
-        self.media_button.setEnabled(False)
+        for button in self.mode_buttons.values():
+            button.setEnabled(False)
 
-        self.reset_mode_buttons()
-
-        self.mode_value.setText("NONE")
+        self.set_active_mode(None)
 
         self.log_activity(f"CAMERA ERROR: {message}")
 
-    # -------------------------------------------------
-    # VIRTUAL MOUSE
-    # -------------------------------------------------
-
-    def toggle_virtual_mouse(self):
-
-        if (
-            self.camera_worker is None
-            or not self.camera_worker.isRunning()
-        ):
-            return
-
-        if not self.camera_worker.mouse_enabled:
-
-            self.camera_worker.set_mouse_enabled(True)
-
-            self.mouse_button.setText(
-                "DISABLE VIRTUAL MOUSE"
-            )
-
-            self.volume_button.setText(
-                "ENABLE VOLUME CONTROL"
-            )
-
-            self.brightness_button.setText(
-                "ENABLE BRIGHTNESS"
-            )
-
-            self.media_button.setText(
-                "ENABLE MEDIA CONTROL"
-            )
-
-            self.mode_value.setText("VIRTUAL MOUSE")
-
-            self.highlight_mode(self.mouse_button)
-
-            self.status_label.setText(
-                "VIRTUAL MOUSE ENABLED — MOVE YOUR INDEX FINGER"
-            )
-
-            self.log_activity("Virtual mouse enabled")
-
-        else:
-
-            self.camera_worker.set_mouse_enabled(False)
-
-            self.mouse_button.setText(
-                "ENABLE VIRTUAL MOUSE"
-            )
-
-            self.mode_value.setText("TRACKING")
-
-            self.highlight_mode(None)
-
-            self.status_label.setText(
-                "VIRTUAL MOUSE DISABLED"
-            )
-
-            self.log_activity("Virtual mouse disabled")
-
-    # -------------------------------------------------
-    # VOLUME CONTROL
-    # -------------------------------------------------
-
-    def toggle_volume_control(self):
-
-        if (
-            self.camera_worker is None
-            or not self.camera_worker.isRunning()
-        ):
-            return
-
-        if not self.camera_worker.volume_enabled:
-
-            self.camera_worker.set_volume_enabled(True)
-
-            self.volume_button.setText(
-                "DISABLE VOLUME CONTROL"
-            )
-
-            self.mouse_button.setText(
-                "ENABLE VIRTUAL MOUSE"
-            )
-
-            self.brightness_button.setText(
-                "ENABLE BRIGHTNESS"
-            )
-
-            self.media_button.setText(
-                "ENABLE MEDIA CONTROL"
-            )
-
-            self.mode_value.setText("VOLUME CONTROL")
-
-            self.highlight_mode(self.volume_button)
-
-            self.status_label.setText(
-                "VOLUME CONTROL ENABLED — MOVE THUMB AND INDEX FINGER"
-            )
-
-            self.log_activity("Volume control enabled")
-
-        else:
-
-            self.camera_worker.set_volume_enabled(False)
-
-            self.volume_button.setText(
-                "ENABLE VOLUME CONTROL"
-            )
-
-            self.mode_value.setText("TRACKING")
-
-            self.highlight_mode(None)
-
-            self.status_label.setText(
-                "VOLUME CONTROL DISABLED"
-            )
-
-            self.log_activity("Volume control disabled")
-
-    # -------------------------------------------------
-    # BRIGHTNESS CONTROL
-    # -------------------------------------------------
-
-    def toggle_brightness_control(self):
-
-        if (
-            self.camera_worker is None
-            or not self.camera_worker.isRunning()
-        ):
-            return
-
-        if not self.camera_worker.brightness_enabled:
-
-            self.camera_worker.set_brightness_enabled(True)
-
-            self.brightness_button.setText(
-                "DISABLE BRIGHTNESS"
-            )
-
-            self.mouse_button.setText(
-                "ENABLE VIRTUAL MOUSE"
-            )
-
-            self.volume_button.setText(
-                "ENABLE VOLUME CONTROL"
-            )
-
-            self.media_button.setText(
-                "ENABLE MEDIA CONTROL"
-            )
-
-            self.mode_value.setText("BRIGHTNESS")
-
-            self.highlight_mode(self.brightness_button)
-
-            self.status_label.setText(
-                "BRIGHTNESS ENABLED — MOVE THUMB AND INDEX FINGER"
-            )
-
-            self.log_activity("Brightness control enabled")
-
-        else:
-
-            self.camera_worker.set_brightness_enabled(False)
-
-            self.brightness_button.setText(
-                "ENABLE BRIGHTNESS"
-            )
-
-            self.mode_value.setText("TRACKING")
-
-            self.highlight_mode(None)
-
-            self.status_label.setText(
-                "BRIGHTNESS CONTROL DISABLED"
-            )
-
-            self.log_activity("Brightness control disabled")
-
-    # -------------------------------------------------
-    # MEDIA CONTROL
-    # -------------------------------------------------
-
-    def toggle_media_control(self):
-
-        if (
-            self.camera_worker is None
-            or not self.camera_worker.isRunning()
-        ):
-            return
-
-        if not self.camera_worker.media_enabled:
-
-            self.camera_worker.set_media_enabled(True)
-
-            self.media_button.setText(
-                "DISABLE MEDIA CONTROL"
-            )
-
-            self.mouse_button.setText(
-                "ENABLE VIRTUAL MOUSE"
-            )
-
-            self.volume_button.setText(
-                "ENABLE VOLUME CONTROL"
-            )
-
-            self.brightness_button.setText(
-                "ENABLE BRIGHTNESS"
-            )
-
-            self.mode_value.setText("MEDIA CONTROL")
-
-            self.highlight_mode(self.media_button)
-
-            self.status_label.setText(
-                "MEDIA CONTROL ENABLED — SHOW A HAND GESTURE"
-            )
-
-            self.log_activity("Media control enabled")
-
-        else:
-
-            self.camera_worker.set_media_enabled(False)
-
-            self.media_button.setText(
-                "ENABLE MEDIA CONTROL"
-            )
-
-            self.mode_value.setText("TRACKING")
-
-            self.highlight_mode(None)
-
-            self.status_label.setText(
-                "MEDIA CONTROL DISABLED"
-            )
-
-            self.log_activity("Media control disabled")
-
-    # -------------------------------------------------
+    # =================================================
     # STOP SYSTEM
-    # -------------------------------------------------
+    # =================================================
 
     def stop_system(self):
 
@@ -1133,40 +1114,23 @@ class AIRCTRLDashboard(QMainWindow):
 
             self.camera_worker = None
 
-        self.mouse_button.setEnabled(False)
-        self.volume_button.setEnabled(False)
-        self.brightness_button.setEnabled(False)
-        self.media_button.setEnabled(False)
+        self.active_mode = None
+        self.set_active_mode(None)
 
-        self.reset_mode_buttons()
+        for button in self.mode_buttons.values():
+            button.setEnabled(False)
 
         self.camera_label.clear()
-
         self.camera_label.setText(
-            "CAMERA STOPPED\n\nPress START SYSTEM to activate"
+            "AIRCTRL PRO\n\n"
+            "Press START SYSTEM to activate camera"
         )
 
-        self.set_card_status(
-            self.camera_value,
-            "OFFLINE",
-            "normal"
-        )
+        self.current_frame_pixmap = None
 
-        self.set_card_status(
-            self.tracking_value,
-            "WAITING",
-            "normal"
-        )
-
-        self.mode_value.setText("NONE")
-
-        self.set_card_status(
-            self.system_value,
-            "STANDBY",
-            "normal"
-        )
-
-        self.gesture_value.setText("SYSTEM INACTIVE")
+        self.camera_indicator.setText("● OFFLINE")
+        self.home_status.setText("● STANDBY")
+        self.gesture_value.setText("WAITING")
 
         self.status_label.setText("SYSTEM STOPPED")
 
@@ -1175,9 +1139,9 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.log_activity("System stopped")
 
-    # -------------------------------------------------
+    # =================================================
     # CLOSE APPLICATION
-    # -------------------------------------------------
+    # =================================================
 
     def closeEvent(self, event):
 
@@ -1194,9 +1158,9 @@ class AIRCTRLDashboard(QMainWindow):
         event.accept()
 
 
-# -------------------------------------------------
+# =====================================================
 # APPLICATION ENTRY POINT
-# -------------------------------------------------
+# =====================================================
 
 if __name__ == "__main__":
 

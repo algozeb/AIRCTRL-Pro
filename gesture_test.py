@@ -1,75 +1,16 @@
 
 import cv2
 import mediapipe as mp
-import math
+
+from gesture_engine import GestureEngine
+
 
 # Initialize MediaPipe
 mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 
-# Function to calculate distance
-def calculate_distance(point1, point2):
-
-    return math.sqrt(
-        (point1.x - point2.x) ** 2 +
-        (point1.y - point2.y) ** 2
-    )
-
-
-# Function to classify hand gestures
-def recognize_gesture(hand):
-
-    landmarks = hand.landmark
-
-    # Check finger extension using fingertip and PIP joint
-    index_open = landmarks[8].y < landmarks[6].y
-    middle_open = landmarks[12].y < landmarks[10].y
-    ring_open = landmarks[16].y < landmarks[14].y
-    pinky_open = landmarks[20].y < landmarks[18].y
-
-    # Thumb and index distance
-    pinch_distance = calculate_distance(
-        landmarks[4],
-        landmarks[8]
-    )
-
-    # Identify gestures
-    if pinch_distance < 0.05:
-        return "PINCH"
-
-    elif all([
-        index_open,
-        middle_open,
-        ring_open,
-        pinky_open
-    ]):
-        return "OPEN PALM"
-
-    elif not any([
-        index_open,
-        middle_open,
-        ring_open,
-        pinky_open
-    ]):
-        return "FIST"
-
-    elif (
-        index_open and
-        middle_open and
-        not ring_open and
-        not pinky_open
-    ):
-        return "TWO FINGERS"
-
-    elif (
-        index_open and
-        not middle_open and
-        not ring_open and
-        not pinky_open
-    ):
-        return "INDEX POINTING"
-
-    return "UNKNOWN"
+# Initialize our Gesture Engine
+gesture_engine = GestureEngine()
 
 
 # Initialize webcam
@@ -87,7 +28,15 @@ with mp_hands.Hands(
     min_tracking_confidence=0.7
 ) as hands:
 
-    print("AIRCTRL Gesture Recognition Started!")
+    print("AIRCTRL PRO Advanced Gesture Recognition Started!")
+    print("-----------------------------------------------")
+    print("Available gestures:")
+    print("1. OPEN PALM")
+    print("2. FIST")
+    print("3. PINCH")
+    print("4. TWO FINGERS")
+    print("5. POINTING")
+    print("-----------------------------------------------")
     print("Press Q to exit.")
 
     while True:
@@ -95,6 +44,7 @@ with mp_hands.Hands(
         success, frame = camera.read()
 
         if not success:
+            print("Unable to read webcam frame.")
             break
 
         frame = cv2.flip(frame, 1)
@@ -112,27 +62,46 @@ with mp_hands.Hands(
 
             for hand_landmarks in results.multi_hand_landmarks:
 
-                gesture = recognize_gesture(hand_landmarks)
+                # Use our central Gesture Engine
+                gesture = gesture_engine.recognize(
+                    hand_landmarks.landmark
+                )
 
+                # Draw hand landmarks
                 mp_drawing.draw_landmarks(
                     frame,
                     hand_landmarks,
                     mp_hands.HAND_CONNECTIONS
                 )
 
-        # Display gesture
+        else:
+
+            gesture_engine.recognize(None)
+
+        # Display recognized gesture
         cv2.putText(
             frame,
             "GESTURE: " + gesture,
             (20, 50),
             cv2.FONT_HERSHEY_SIMPLEX,
-            1,
+            0.8,
             (0, 255, 0),
             2
         )
 
+        # Display system name
+        cv2.putText(
+            frame,
+            "AIRCTRL PRO - GESTURE ENGINE",
+            (20, 90),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            (255, 255, 255),
+            1
+        )
+
         cv2.imshow(
-            "AIRCTRL PRO - GESTURE RECOGNITION",
+            "AIRCTRL PRO - ADVANCED GESTURE RECOGNITION",
             frame
         )
 
@@ -143,4 +112,4 @@ with mp_hands.Hands(
 camera.release()
 cv2.destroyAllWindows()
 
-print("Gesture recognition stopped.")
+print("AIRCTRL Gesture Recognition Stopped.")
