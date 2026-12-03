@@ -18,12 +18,209 @@ from PySide6.QtWidgets import (
     QProgressBar
 )
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtGui import (
+    QPixmap,
+    QPainter,
+    QPen,
+    QColor,
+    QFont,
+    QPainterPath
+)
 
 from camera_worker import CameraWorker
 from system_monitor import SystemMonitor
+from performance_monitor import PerformanceMonitor
 
+
+# =====================================================
+# PERFORMANCE GRAPH
+# =====================================================
+
+class PerformanceGraph(QWidget):
+
+    def __init__(self, title, line_color, parent=None):
+        super().__init__(parent)
+
+        self.title = title
+        self.line_color = QColor(line_color)
+        self.data = []
+
+        self.setMinimumHeight(185)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding
+        )
+
+    def set_data(self, values):
+        self.data = list(values)
+        self.update()
+
+    def paintEvent(self, event):
+
+        painter = QPainter(self)
+        painter.setRenderHint(
+            QPainter.RenderHint.Antialiasing
+        )
+
+        rect = self.rect()
+
+        painter.fillRect(
+            rect,
+            QColor("#21191E")
+        )
+
+        # Chart title
+        painter.setPen(QColor("#E8DDE1"))
+        painter.setFont(
+            QFont("Segoe UI", 10, QFont.Weight.Bold)
+        )
+
+        painter.drawText(
+            16,
+            23,
+            self.title
+        )
+
+        current_value = (
+            self.data[-1] if self.data else 0
+        )
+
+        painter.setPen(self.line_color)
+        painter.setFont(
+            QFont("Segoe UI", 11, QFont.Weight.Bold)
+        )
+
+        painter.drawText(
+            rect.width() - 65,
+            23,
+            f"{current_value:.1f}%"
+        )
+
+        # Chart drawing area
+        left = 42
+        right = rect.width() - 16
+        top = 42
+        bottom = rect.height() - 25
+
+        chart_width = right - left
+        chart_height = bottom - top
+
+        if chart_width <= 0 or chart_height <= 0:
+            return
+
+        # Horizontal grid and percentage labels
+        painter.setFont(QFont("Segoe UI", 8))
+
+        for value in [0, 25, 50, 75, 100]:
+
+            y = bottom - (value / 100) * chart_height
+
+            painter.setPen(
+                QPen(QColor("#49323C"), 1)
+            )
+
+            painter.drawLine(
+                left,
+                int(y),
+                right,
+                int(y)
+            )
+
+            painter.setPen(QColor("#9B8991"))
+
+            painter.drawText(
+                4,
+                int(y + 4),
+                f"{value}"
+            )
+
+        # Vertical grid lines
+        for index in range(5):
+
+            x = left + (index / 4) * chart_width
+
+            painter.setPen(
+                QPen(QColor("#35252D"), 1)
+            )
+
+            painter.drawLine(
+                int(x),
+                top,
+                int(x),
+                bottom
+            )
+
+        if len(self.data) < 2:
+
+            painter.setPen(QColor("#A99AA1"))
+
+            painter.drawText(
+                left + 10,
+                top + 25,
+                "Collecting performance history..."
+            )
+
+            return
+
+        # Create graph path
+        path = QPainterPath()
+
+        for index, value in enumerate(self.data):
+
+            x = left + (
+                index / max(1, len(self.data) - 1)
+            ) * chart_width
+
+            safe_value = max(
+                0,
+                min(100, float(value))
+            )
+
+            y = bottom - (
+                safe_value / 100
+            ) * chart_height
+
+            point = QPointF(x, y)
+
+            if index == 0:
+                path.moveTo(point)
+            else:
+                path.lineTo(point)
+
+        # Draw graph line
+        painter.setPen(
+            QPen(
+                self.line_color,
+                2.5,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin
+            )
+        )
+
+        painter.drawPath(path)
+
+        # Draw latest point
+        last_x = left + chart_width
+
+        last_y = bottom - (
+            max(0, min(100, float(self.data[-1]))) / 100
+        ) * chart_height
+
+        painter.setBrush(self.line_color)
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        painter.drawEllipse(
+            QPointF(last_x, last_y),
+            4,
+            4
+        )
+
+
+# =====================================================
+# MAIN DASHBOARD
+# =====================================================
 
 class AIRCTRLDashboard(QMainWindow):
 
@@ -43,6 +240,10 @@ class AIRCTRLDashboard(QMainWindow):
         self.last_logged_tracking_status = ""
 
         self.system_monitor = SystemMonitor()
+
+        self.performance_monitor = PerformanceMonitor(
+            history_limit=60
+        )
 
         self.monitor_timer = QTimer(self)
         self.monitor_timer.timeout.connect(
@@ -364,7 +565,7 @@ class AIRCTRLDashboard(QMainWindow):
         heading_row.addLayout(heading_group)
         heading_row.addStretch()
 
-        self.home_status = QLabel("● STANDBY")
+        self.home_status = QLabel("STANDBY")
         self.home_status.setObjectName("LiveStatus")
 
         heading_row.addWidget(self.home_status)
@@ -385,7 +586,7 @@ class AIRCTRLDashboard(QMainWindow):
         camera_title = QLabel("CAMERA FEED")
         camera_title.setObjectName("SmallLabel")
 
-        self.camera_indicator = QLabel("● OFFLINE")
+        self.camera_indicator = QLabel("OFFLINE")
         self.camera_indicator.setObjectName("CameraIndicator")
 
         camera_header.addWidget(camera_title)
@@ -456,10 +657,10 @@ class AIRCTRLDashboard(QMainWindow):
         mode_grid = QGridLayout()
         mode_grid.setSpacing(9)
 
-        self.mouse_button = QPushButton("⌖  VIRTUAL MOUSE")
-        self.volume_button = QPushButton("◖  VOLUME")
-        self.brightness_button = QPushButton("☼  BRIGHTNESS")
-        self.media_button = QPushButton("♫  MEDIA")
+        self.mouse_button = QPushButton("VIRTUAL MOUSE")
+        self.volume_button = QPushButton("VOLUME")
+        self.brightness_button = QPushButton("BRIGHTNESS")
+        self.media_button = QPushButton("MEDIA")
 
         self.mode_buttons = {
             "mouse": self.mouse_button,
@@ -473,9 +674,11 @@ class AIRCTRLDashboard(QMainWindow):
             button.setObjectName("ModeButton")
             button.setMinimumHeight(46)
             button.setProperty("active", False)
+
             button.setCursor(
                 Qt.CursorShape.PointingHandCursor
             )
+
             button.setEnabled(False)
 
         mode_grid.addWidget(self.mouse_button, 0, 0)
@@ -509,7 +712,7 @@ class AIRCTRLDashboard(QMainWindow):
 
         # FOOTER
 
-        self.status_label = QLabel("READY — SYSTEM STANDBY")
+        self.status_label = QLabel("READY - SYSTEM STANDBY")
         self.status_label.setObjectName("FooterStatus")
 
         layout.addWidget(self.status_label)
@@ -588,8 +791,8 @@ class AIRCTRLDashboard(QMainWindow):
         page = QWidget()
 
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(30, 28, 30, 25)
-        layout.setSpacing(18)
+        layout.setContentsMargins(30, 22, 30, 20)
+        layout.setSpacing(12)
 
         title = QLabel("System Overview")
         title.setObjectName("PageTitle")
@@ -602,21 +805,12 @@ class AIRCTRLDashboard(QMainWindow):
         layout.addWidget(title)
         layout.addWidget(subtitle)
 
+        # INFORMATION CARDS
+
         grid = QGridLayout()
-        grid.setSpacing(16)
+        grid.setSpacing(12)
 
-        # CPU INFORMATION
-
-        self.cpu_value = QLabel("0.0%")
-        self.cpu_detail = QLabel("Processor utilization")
-        self.cpu_status = QLabel("LOW USAGE")
-
-        self.cpu_bar = QProgressBar()
-        self.cpu_bar.setRange(0, 100)
-        self.cpu_bar.setValue(0)
-        self.cpu_bar.setTextVisible(False)
-
-        # RAM INFORMATION
+        # RAM
 
         self.ram_value = QLabel("0.0%")
         self.ram_detail = QLabel("Memory usage")
@@ -627,12 +821,12 @@ class AIRCTRLDashboard(QMainWindow):
         self.ram_bar.setValue(0)
         self.ram_bar.setTextVisible(False)
 
-        # BATTERY INFORMATION
+        # BATTERY
 
         self.battery_value = QLabel("N/A")
         self.battery_detail = QLabel("Battery unavailable")
 
-        # OPERATING SYSTEM INFORMATION
+        # OPERATING SYSTEM
 
         self.system_info_value = QLabel("Windows")
         self.system_info_detail = QLabel("Operating system")
@@ -647,11 +841,11 @@ class AIRCTRLDashboard(QMainWindow):
 
             card = QFrame()
             card.setObjectName("InfoCard")
-            card.setMinimumHeight(175)
+            card.setMinimumHeight(145)
 
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(20, 17, 20, 17)
-            card_layout.setSpacing(9)
+            card_layout.setContentsMargins(17, 13, 17, 13)
+            card_layout.setSpacing(7)
 
             name_label = QLabel(name)
             name_label.setObjectName("MetricTitle")
@@ -664,7 +858,7 @@ class AIRCTRLDashboard(QMainWindow):
 
             if progress is not None:
 
-                progress.setFixedHeight(11)
+                progress.setFixedHeight(10)
 
                 progress.setStyleSheet("""
                     QProgressBar {
@@ -682,6 +876,7 @@ class AIRCTRLDashboard(QMainWindow):
                 card_layout.addWidget(progress)
 
             if status is not None:
+
                 status.setObjectName("MetricDetail")
                 card_layout.addWidget(status)
 
@@ -690,15 +885,7 @@ class AIRCTRLDashboard(QMainWindow):
 
             return card
 
-        # CREATE SYSTEM CARDS
-
-        cpu_card = create_card(
-            "CPU USAGE",
-            self.cpu_value,
-            self.cpu_detail,
-            self.cpu_status,
-            self.cpu_bar
-        )
+        # RAM CARD
 
         ram_card = create_card(
             "RAM USAGE",
@@ -708,11 +895,15 @@ class AIRCTRLDashboard(QMainWindow):
             self.ram_bar
         )
 
+        # BATTERY CARD
+
         battery_card = create_card(
             "BATTERY STATUS",
             self.battery_value,
             self.battery_detail
         )
+
+        # SYSTEM CARD
 
         system_card = create_card(
             "OPERATING SYSTEM",
@@ -720,13 +911,25 @@ class AIRCTRLDashboard(QMainWindow):
             self.system_info_detail
         )
 
-        grid.addWidget(cpu_card, 0, 0)
-        grid.addWidget(ram_card, 0, 1)
-        grid.addWidget(battery_card, 1, 0)
-        grid.addWidget(system_card, 1, 1)
+        grid.addWidget(ram_card, 0, 0)
+        grid.addWidget(battery_card, 0, 1)
+        grid.addWidget(system_card, 1, 0, 1, 2)
 
         layout.addLayout(grid)
-        layout.addStretch()
+
+        # CPU PERFORMANCE HISTORY
+
+        history_title = QLabel("CPU PERFORMANCE HISTORY")
+        history_title.setObjectName("SmallLabel")
+
+        layout.addWidget(history_title)
+
+        self.cpu_graph = PerformanceGraph(
+            "CPU HISTORY",
+            "#E18AAA"
+        )
+
+        layout.addWidget(self.cpu_graph, 1)
 
         return page
 
@@ -789,16 +992,17 @@ class AIRCTRLDashboard(QMainWindow):
         layout.addWidget(feature_title)
 
         features = [
-            "Virtual Mouse — cursor movement and clicking",
-            "Volume — gesture-based audio control",
-            "Brightness — gesture-based display control",
-            "Media — playback and track controls",
-            "Hand Tracking — real-time gesture recognition"
+            "Virtual Mouse - cursor movement and clicking",
+            "Volume - gesture-based audio control",
+            "Brightness - gesture-based display control",
+            "Media - playback and track controls",
+            "Hand Tracking - real-time gesture recognition",
+            "Performance Monitoring - live CPU and RAM history"
         ]
 
         for feature in features:
 
-            label = QLabel("•  " + feature)
+            label = QLabel("-  " + feature)
 
             label.setStyleSheet(
                 "color: #C8B9BF; padding: 5px;"
@@ -857,30 +1061,16 @@ class AIRCTRLDashboard(QMainWindow):
 
         try:
 
-            cpu = self.system_monitor.get_cpu_usage()
+            performance = self.performance_monitor.collect_data()
+
             ram = self.system_monitor.get_ram_usage()
             battery = self.system_monitor.get_battery_status()
             info = self.system_monitor.get_system_info()
 
-            # CPU USAGE
-
-            cpu_percent = max(0, min(100, round(cpu)))
-
-            self.cpu_value.setText(f"{cpu:.1f}%")
-            self.cpu_bar.setValue(cpu_percent)
-
-            if cpu < 50:
-                self.cpu_status.setText("LOW USAGE")
-
-            elif cpu < 80:
-                self.cpu_status.setText("MODERATE USAGE")
-
-            else:
-                self.cpu_status.setText("HIGH USAGE")
-
             # RAM USAGE
 
-            ram_percent = ram["percent"]
+            ram_percent = performance["ram"]
+
             ram_progress = max(
                 0,
                 min(100, round(ram_percent))
@@ -905,6 +1095,12 @@ class AIRCTRLDashboard(QMainWindow):
             else:
                 self.ram_status.setText("HIGH USAGE")
 
+            # CPU GRAPH ONLY
+
+            self.cpu_graph.set_data(
+                performance["cpu_history"]
+            )
+
             # BATTERY INFORMATION
 
             if battery["available"]:
@@ -914,11 +1110,13 @@ class AIRCTRLDashboard(QMainWindow):
                 )
 
                 if battery["plugged"]:
+
                     self.battery_detail.setText(
-                        "⚡ Charging"
+                        "Charging"
                     )
 
                 else:
+
                     self.battery_detail.setText(
                         "On battery"
                     )
@@ -943,11 +1141,9 @@ class AIRCTRLDashboard(QMainWindow):
 
         except Exception as error:
 
-            self.cpu_value.setText("ERROR")
             self.ram_value.setText("ERROR")
             self.battery_value.setText("ERROR")
 
-            self.cpu_status.setText("UNAVAILABLE")
             self.ram_status.setText("UNAVAILABLE")
 
             print("System monitor error:", error)
@@ -961,10 +1157,10 @@ class AIRCTRLDashboard(QMainWindow):
         self.active_mode = mode
 
         original_names = {
-            "mouse": "⌖  VIRTUAL MOUSE",
-            "volume": "◖  VOLUME",
-            "brightness": "☼  BRIGHTNESS",
-            "media": "♫  MEDIA"
+            "mouse": "VIRTUAL MOUSE",
+            "volume": "VOLUME",
+            "brightness": "BRIGHTNESS",
+            "media": "MEDIA"
         }
 
         for key, button in self.mode_buttons.items():
@@ -979,7 +1175,7 @@ class AIRCTRLDashboard(QMainWindow):
 
             button.setText(
                 original_names[key] +
-                ("  •  ACTIVE" if active else "")
+                ("  - ACTIVE" if active else "")
             )
 
     def toggle_mode(self, mode):
@@ -1079,8 +1275,8 @@ class AIRCTRLDashboard(QMainWindow):
                 f"INITIALIZATION FAILED: {error}"
             )
 
-            self.home_status.setText("● ERROR")
-            self.camera_indicator.setText("● ERROR")
+            self.home_status.setText("ERROR")
+            self.camera_indicator.setText("ERROR")
 
             self.log_activity(
                 f"Initialization failed: {error}"
@@ -1111,8 +1307,8 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.set_active_mode(None)
 
-        self.camera_indicator.setText("● STARTING")
-        self.home_status.setText("● STARTING")
+        self.camera_indicator.setText("STARTING")
+        self.home_status.setText("STARTING")
         self.gesture_value.setText("WAITING")
 
         self.status_label.setText(
@@ -1133,12 +1329,10 @@ class AIRCTRLDashboard(QMainWindow):
         self.current_frame_pixmap = QPixmap.fromImage(image)
         self.display_camera_frame()
 
-        # Camera LIVE status is independent of hand detection.
+        if self.camera_indicator.text() != "LIVE":
 
-        if self.camera_indicator.text() != "● LIVE":
-
-            self.camera_indicator.setText("● LIVE")
-            self.home_status.setText("● LIVE")
+            self.camera_indicator.setText("LIVE")
+            self.home_status.setText("LIVE")
 
             self.log_activity("Camera is online")
 
@@ -1209,10 +1403,8 @@ class AIRCTRLDashboard(QMainWindow):
 
         elif status == "CAMERA STOPPED":
 
-            self.camera_indicator.setText("● OFFLINE")
-            self.home_status.setText("● STANDBY")
-
-        # Avoid repeated hand-detection messages in the log.
+            self.camera_indicator.setText("OFFLINE")
+            self.home_status.setText("STANDBY")
 
         ignored_statuses = [
             "HAND DETECTED",
@@ -1259,8 +1451,8 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.status_label.setText(message)
 
-        self.camera_indicator.setText("● ERROR")
-        self.home_status.setText("● ERROR")
+        self.camera_indicator.setText("ERROR")
+        self.home_status.setText("ERROR")
         self.gesture_value.setText("CAMERA ERROR")
 
         for button in self.mode_buttons.values():
@@ -1300,8 +1492,8 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.current_frame_pixmap = None
 
-        self.camera_indicator.setText("● OFFLINE")
-        self.home_status.setText("● STANDBY")
+        self.camera_indicator.setText("OFFLINE")
+        self.home_status.setText("STANDBY")
         self.gesture_value.setText("WAITING")
 
         self.status_label.setText("SYSTEM STOPPED")
