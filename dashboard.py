@@ -16,10 +16,11 @@ from PySide6.QtWidgets import (
     QPlainTextEdit
 )
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 
 from camera_worker import CameraWorker
+from system_monitor import SystemMonitor
 
 
 class AIRCTRLDashboard(QMainWindow):
@@ -28,12 +29,17 @@ class AIRCTRLDashboard(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("AIRCTRL PRO")
-        self.resize(1200, 800)
+        self.resize(1200, 900)
 
         self.camera_worker = None
         self.last_logged_gesture = ""
         self.last_logged_tracking_status = ""
         self.activity_log = None
+
+        # SYSTEM MONITORING
+        self.system_monitor = SystemMonitor()
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.timeout.connect(self.update_system_monitor)
 
         self.setStyleSheet("""
             QMainWindow {
@@ -147,6 +153,29 @@ class AIRCTRLDashboard(QMainWindow):
                 font-weight: bold;
             }
 
+            QFrame#MetricCard {
+                background-color: #111c30;
+                border: 1px solid #26364f;
+                border-radius: 10px;
+            }
+
+            QLabel#MetricTitle {
+                color: #94a3b8;
+                font-size: 11px;
+                font-weight: bold;
+            }
+
+            QLabel#MetricValue {
+                color: #22d3ee;
+                font-size: 20px;
+                font-weight: bold;
+            }
+
+            QLabel#MetricDetail {
+                color: #8492a6;
+                font-size: 10px;
+            }
+
             QFrame#ActivityPanel {
                 background-color: #111c30;
                 border: 1px solid #26364f;
@@ -171,6 +200,10 @@ class AIRCTRLDashboard(QMainWindow):
         """)
 
         self.build_ui()
+
+        # Update system metrics immediately, then every second.
+        self.update_system_monitor()
+        self.monitor_timer.start(1000)
 
         self.log_activity("AIRCTRL PRO dashboard initialized")
 
@@ -277,6 +310,49 @@ class AIRCTRLDashboard(QMainWindow):
             cards_layout.addWidget(card, 0, index)
 
         content_layout.addLayout(cards_layout)
+
+        # LIVE SYSTEM MONITORING CARDS
+
+        monitor_layout = QHBoxLayout()
+        monitor_layout.setSpacing(12)
+
+        self.cpu_value = QLabel("0.0%")
+        self.cpu_detail = QLabel("Processor utilization")
+
+        self.ram_value = QLabel("0.0%")
+        self.ram_detail = QLabel("0.00 / 0.00 GB")
+
+        self.battery_value = QLabel("N/A")
+        self.battery_detail = QLabel("Battery unavailable")
+
+        metric_data = [
+            ("CPU USAGE", self.cpu_value, self.cpu_detail),
+            ("RAM USAGE", self.ram_value, self.ram_detail),
+            ("BATTERY", self.battery_value, self.battery_detail),
+        ]
+
+        for title, value, detail in metric_data:
+
+            metric_card = QFrame()
+            metric_card.setObjectName("MetricCard")
+            metric_card.setMinimumHeight(82)
+
+            metric_card_layout = QVBoxLayout(metric_card)
+            metric_card_layout.setContentsMargins(12, 8, 12, 8)
+            metric_card_layout.setSpacing(2)
+
+            title_label = QLabel(title)
+            title_label.setObjectName("MetricTitle")
+            value.setObjectName("MetricValue")
+            detail.setObjectName("MetricDetail")
+
+            metric_card_layout.addWidget(title_label)
+            metric_card_layout.addWidget(value)
+            metric_card_layout.addWidget(detail)
+
+            monitor_layout.addWidget(metric_card)
+
+        content_layout.addLayout(monitor_layout)
 
         # CAMERA PREVIEW
 
@@ -471,6 +547,46 @@ class AIRCTRLDashboard(QMainWindow):
         label.update()
 
     # -------------------------------------------------
+    # LIVE SYSTEM MONITORING
+    # -------------------------------------------------
+
+    def update_system_monitor(self):
+
+        try:
+            cpu_usage = self.system_monitor.get_cpu_usage()
+            ram_usage = self.system_monitor.get_ram_usage()
+            battery_status = self.system_monitor.get_battery_status()
+
+            self.cpu_value.setText(f"{cpu_usage:.1f}%")
+            self.ram_value.setText(f"{ram_usage['percent']:.1f}%")
+
+            self.ram_detail.setText(
+                f"{ram_usage['used']:.2f} / {ram_usage['total']:.2f} GB"
+            )
+
+            if battery_status["available"]:
+
+                self.battery_value.setText(
+                    f"{battery_status['percent']}%"
+                )
+
+                power_state = (
+                    "Charging" if battery_status["plugged"]
+                    else "On battery"
+                )
+
+                self.battery_detail.setText(power_state)
+
+            else:
+                self.battery_value.setText("N/A")
+                self.battery_detail.setText("Battery unavailable")
+
+        except Exception:
+            self.cpu_value.setText("ERROR")
+            self.ram_value.setText("ERROR")
+            self.battery_value.setText("ERROR")
+
+    # -------------------------------------------------
     # ACTIVE MODE HIGHLIGHTING
     # -------------------------------------------------
 
@@ -499,7 +615,6 @@ class AIRCTRLDashboard(QMainWindow):
                 """)
 
             else:
-
                 button.setStyleSheet("")
 
     # -------------------------------------------------
@@ -534,7 +649,6 @@ class AIRCTRLDashboard(QMainWindow):
         self.camera_label.setText("Starting camera...")
 
         try:
-
             self.camera_worker = CameraWorker()
 
         except Exception as error:
@@ -1066,6 +1180,9 @@ class AIRCTRLDashboard(QMainWindow):
     # -------------------------------------------------
 
     def closeEvent(self, event):
+
+        if self.monitor_timer.isActive():
+            self.monitor_timer.stop()
 
         if self.camera_worker is not None:
 
