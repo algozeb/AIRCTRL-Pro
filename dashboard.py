@@ -613,22 +613,6 @@ class AIRCTRLDashboard(QMainWindow):
         camera_layout.addWidget(self.camera_label, 1)
         layout.addWidget(camera_card, 1)
 
-        # DETECTED GESTURE STRIP
-
-        gesture_row = QHBoxLayout()
-
-        gesture_title = QLabel("DETECTED GESTURE")
-        gesture_title.setObjectName("SmallLabel")
-
-        self.gesture_value = QLabel("WAITING")
-        self.gesture_value.setObjectName("LiveStatus")
-
-        gesture_row.addWidget(gesture_title)
-        gesture_row.addStretch()
-        gesture_row.addWidget(self.gesture_value)
-
-        layout.addLayout(gesture_row)
-
         # CONTROL DOCK
 
         dock = QFrame()
@@ -1156,6 +1140,7 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.active_mode = mode
 
+
         original_names = {
             "mouse": "VIRTUAL MOUSE",
             "volume": "VOLUME",
@@ -1309,8 +1294,6 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.camera_indicator.setText("STARTING")
         self.home_status.setText("STARTING")
-        self.gesture_value.setText("WAITING")
-
         self.status_label.setText(
             "CAMERA INITIALIZING"
         )
@@ -1363,59 +1346,24 @@ class AIRCTRLDashboard(QMainWindow):
 
     def update_tracking_status(self, status):
 
-        if status == "HAND DETECTED":
-
-            self.gesture_value.setText("HAND DETECTED")
-            self.status_label.setText(
-                "HAND TRACKING ACTIVE"
-            )
-
-        elif status == "SEARCHING FOR HAND":
-
-            self.gesture_value.setText(
-                "NO HAND DETECTED"
-            )
-
-            self.status_label.setText(
-                "SEARCHING FOR HAND"
-            )
-
-        elif status.startswith("VOLUME CONTROL:"):
-
-            self.status_label.setText(status)
-
-        elif status.startswith("BRIGHTNESS CONTROL:"):
-
-            self.status_label.setText(status)
-
-        elif status.startswith("MEDIA CONTROL:"):
-
-            self.status_label.setText(status)
-
-        elif status in [
-            "MOUSE ACTIVE",
-            "PINCH",
-            "DRAGGING",
-            "RIGHT CLICK"
-        ]:
-
-            self.status_label.setText(status)
-
-        elif status == "CAMERA STOPPED":
-
+        if status == "CAMERA STOPPED":
             self.camera_indicator.setText("OFFLINE")
             self.home_status.setText("STANDBY")
+        elif status == "HAND DETECTED":
+            self.status_label.setText("HAND TRACKING ACTIVE")
+        else:
+            self.status_label.setText(status)
 
         ignored_statuses = [
             "HAND DETECTED",
-            "SEARCHING FOR HAND"
+            "SEARCHING FOR HAND",
+            "NO ACTIVE MODE"
         ]
 
         if (
             status not in ignored_statuses
             and status != self.last_logged_tracking_status
         ):
-
             self.log_activity(status)
             self.last_logged_tracking_status = status
 
@@ -1424,8 +1372,6 @@ class AIRCTRLDashboard(QMainWindow):
     # =================================================
 
     def update_gesture_status(self, gesture):
-
-        self.gesture_value.setText(gesture)
 
         if gesture in [
             "HAND DETECTED",
@@ -1436,11 +1382,7 @@ class AIRCTRLDashboard(QMainWindow):
             return
 
         if gesture != self.last_logged_gesture:
-
-            self.log_activity(
-                f"Gesture: {gesture}"
-            )
-
+            self.log_activity(f"Gesture: {gesture}")
             self.last_logged_gesture = gesture
 
     # =================================================
@@ -1453,8 +1395,6 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.camera_indicator.setText("ERROR")
         self.home_status.setText("ERROR")
-        self.gesture_value.setText("CAMERA ERROR")
-
         for button in self.mode_buttons.values():
             button.setEnabled(False)
 
@@ -1494,8 +1434,6 @@ class AIRCTRLDashboard(QMainWindow):
 
         self.camera_indicator.setText("OFFLINE")
         self.home_status.setText("STANDBY")
-        self.gesture_value.setText("WAITING")
-
         self.status_label.setText("SYSTEM STOPPED")
 
         self.last_logged_tracking_status = ""

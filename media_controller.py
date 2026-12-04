@@ -1,4 +1,3 @@
-
 import time
 import pyautogui
 
@@ -10,6 +9,11 @@ class MediaController:
         self.last_action = ""
         self.last_action_time = 0
         self.cooldown = 1.2
+
+        # Gesture stability
+        self.candidate_action = ""
+        self.stable_frames = 0
+        self.required_frames = 5
 
     def finger_is_up(self, hand, tip, pip):
 
@@ -53,28 +57,43 @@ class MediaController:
         ):
             action = "PREVIOUS TRACK"
 
-        current_time = time.time()
+        # Require the same action for consecutive frames
+        if action == "NO ACTION":
 
-        if action != "NO ACTION":
+            self.candidate_action = ""
+            self.stable_frames = 0
+            self.last_action = ""
 
-            if (
-                action != self.last_action
-                or current_time - self.last_action_time >= self.cooldown
-            ):
+            return action
 
-                if action == "PLAY / PAUSE":
-                    pyautogui.press("playpause")
-
-                elif action == "NEXT TRACK":
-                    pyautogui.press("nexttrack")
-
-                elif action == "PREVIOUS TRACK":
-                    pyautogui.press("prevtrack")
-
-                self.last_action = action
-                self.last_action_time = current_time
+        if action == self.candidate_action:
+            self.stable_frames += 1
 
         else:
-            self.last_action = ""
+            self.candidate_action = action
+            self.stable_frames = 1
+
+        if self.stable_frames < self.required_frames:
+            return "DETECTING GESTURE"
+
+        # Apply cooldown
+        current_time = time.time()
+
+        if (
+            action != self.last_action
+            or current_time - self.last_action_time >= self.cooldown
+        ):
+
+            if action == "PLAY / PAUSE":
+                pyautogui.press("playpause")
+
+            elif action == "NEXT TRACK":
+                pyautogui.press("nexttrack")
+
+            elif action == "PREVIOUS TRACK":
+                pyautogui.press("prevtrack")
+
+            self.last_action = action
+            self.last_action_time = current_time
 
         return action

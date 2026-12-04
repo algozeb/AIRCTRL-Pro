@@ -32,7 +32,7 @@ class CameraWorker(QThread):
         self.brightness_controller = BrightnessController()
         self.media_controller = MediaController()
 
-        # Initialize advanced gesture engine
+        # Initialize gesture engine
         self.gesture_engine = GestureEngine()
 
         # Mode states
@@ -99,6 +99,35 @@ class CameraWorker(QThread):
         )
 
     # ---------------------------------
+    # CONTROLLER ERROR HANDLING
+    # ---------------------------------
+
+    def handle_controller_error(self, mode, error):
+
+        if mode == "VOLUME":
+            self.volume_enabled = False
+
+        elif mode == "BRIGHTNESS":
+            self.brightness_enabled = False
+
+        elif mode == "MEDIA":
+            self.media_enabled = False
+
+        elif mode == "MOUSE":
+            self.mouse_enabled = False
+
+            try:
+                self.mouse_controller.stop()
+            except Exception:
+                pass
+
+        message = f"{mode} CONTROL ERROR: {error}"
+
+        self.error_occurred.emit(message)
+        self.tracking_status.emit(message)
+        self.gesture_status.emit(f"{mode} CONTROL DISABLED")
+
+    # ---------------------------------
     # CAMERA THREAD
     # ---------------------------------
 
@@ -107,29 +136,34 @@ class CameraWorker(QThread):
         self.running = True
 
         cap = cv2.VideoCapture(self.camera_index)
+        hands = None
 
         if not cap.isOpened():
+
+            cap.release()
 
             self.error_occurred.emit(
                 "Unable to open webcam."
             )
 
             self.running = False
+            self.tracking_status.emit("CAMERA STOPPED")
+            self.gesture_status.emit("SYSTEM INACTIVE")
             return
 
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-
-        mp_hands = mp.solutions.hands
-        mp_draw = mp.solutions.drawing_utils
-
-        hands = mp_hands.Hands(
-            max_num_hands=1,
-            min_detection_confidence=0.7,
-            min_tracking_confidence=0.7
-        )
-
         try:
+
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+
+            mp_hands = mp.solutions.hands
+            mp_draw = mp.solutions.drawing_utils
+
+            hands = mp_hands.Hands(
+                max_num_hands=1,
+                min_detection_confidence=0.7,
+                min_tracking_confidence=0.7
+            )
 
             while self.running:
 
@@ -169,7 +203,6 @@ class CameraWorker(QThread):
                         mp_hands.HAND_CONNECTIONS
                     )
 
-                    # Recognize gesture using our new engine
                     recognized_gesture = (
                         self.gesture_engine.recognize(
                             hand.landmark
@@ -185,21 +218,33 @@ class CameraWorker(QThread):
 
                     if self.volume_enabled:
 
-                        volume_percent = (
-                            self.volume_controller.process(
-                                hand,
-                                frame.shape[1],
-                                frame.shape[0]
+                        try:
+
+                            volume_percent = (
+                                self.volume_controller.process(
+                                    hand,
+                                    frame.shape[1],
+                                    frame.shape[0]
+                                )
                             )
-                        )
 
-                        status = (
-                            f"VOLUME CONTROL: {volume_percent}%"
-                        )
+                            status = (
+                                f"VOLUME CONTROL: {volume_percent}%"
+                            )
 
-                        gesture = (
-                            f"VOLUME LEVEL: {volume_percent}%"
-                        )
+                            gesture = (
+                                f"VOLUME LEVEL: {volume_percent}%"
+                            )
+
+                        except Exception as error:
+
+                            self.handle_controller_error(
+                                "VOLUME",
+                                error
+                            )
+
+                            status = "VOLUME CONTROL ERROR"
+                            gesture = "VOLUME CONTROL DISABLED"
 
                     # ---------------------------------
                     # BRIGHTNESS CONTROL
@@ -207,23 +252,35 @@ class CameraWorker(QThread):
 
                     elif self.brightness_enabled:
 
-                        brightness_percent = (
-                            self.brightness_controller.process(
-                                hand,
-                                frame.shape[1],
-                                frame.shape[0]
+                        try:
+
+                            brightness_percent = (
+                                self.brightness_controller.process(
+                                    hand,
+                                    frame.shape[1],
+                                    frame.shape[0]
+                                )
                             )
-                        )
 
-                        status = (
-                            f"BRIGHTNESS CONTROL: "
-                            f"{brightness_percent}%"
-                        )
+                            status = (
+                                f"BRIGHTNESS CONTROL: "
+                                f"{brightness_percent}%"
+                            )
 
-                        gesture = (
-                            f"BRIGHTNESS LEVEL: "
-                            f"{brightness_percent}%"
-                        )
+                            gesture = (
+                                f"BRIGHTNESS LEVEL: "
+                                f"{brightness_percent}%"
+                            )
+
+                        except Exception as error:
+
+                            self.handle_controller_error(
+                                "BRIGHTNESS",
+                                error
+                            )
+
+                            status = "BRIGHTNESS CONTROL ERROR"
+                            gesture = "BRIGHTNESS CONTROL DISABLED"
 
                     # ---------------------------------
                     # MEDIA CONTROL
@@ -231,15 +288,27 @@ class CameraWorker(QThread):
 
                     elif self.media_enabled:
 
-                        media_action = (
-                            self.media_controller.process(hand)
-                        )
+                        try:
 
-                        status = (
-                            f"MEDIA CONTROL: {media_action}"
-                        )
+                            media_action = (
+                                self.media_controller.process(hand)
+                            )
 
-                        gesture = media_action
+                            status = (
+                                f"MEDIA CONTROL: {media_action}"
+                            )
+
+                            gesture = media_action
+
+                        except Exception as error:
+
+                            self.handle_controller_error(
+                                "MEDIA",
+                                error
+                            )
+
+                            status = "MEDIA CONTROL ERROR"
+                            gesture = "MEDIA CONTROL DISABLED"
 
                     # ---------------------------------
                     # VIRTUAL MOUSE
@@ -267,6 +336,16 @@ class CameraWorker(QThread):
                             self.error_occurred.emit(
                                 "Mouse safety stop activated."
                             )
+
+                        except Exception as error:
+
+                            self.handle_controller_error(
+                                "MOUSE",
+                                error
+                            )
+
+                            status = "MOUSE CONTROL ERROR"
+                            gesture = "MOUSE CONTROL DISABLED"
 
                     self.tracking_status.emit(status)
                     self.gesture_status.emit(gesture)
@@ -354,11 +433,19 @@ class CameraWorker(QThread):
 
             try:
                 self.mouse_controller.stop()
+            except Exception as error:
+                self.error_occurred.emit(
+                    f"Mouse cleanup error: {error}"
+                )
 
-            except pyautogui.FailSafeException:
-                pass
+            if hands is not None:
+                try:
+                    hands.close()
+                except Exception as error:
+                    self.error_occurred.emit(
+                        f"Hand tracking cleanup error: {error}"
+                    )
 
-            hands.close()
             cap.release()
 
             self.tracking_status.emit("CAMERA STOPPED")

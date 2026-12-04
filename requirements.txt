@@ -1,0 +1,8 @@
+
+PySide6==6.12.1
+opencv-contrib-python==4.11.0.86
+mediapipe==0.10.21
+PyAutoGUI==0.9.54
+pycaw==20260927
+screen-brightness-control==0.27.2
+psutil==7.2.2
